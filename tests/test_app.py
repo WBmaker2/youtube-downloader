@@ -505,6 +505,20 @@ def test_start_never_waits_for_dns(tmp_path, monkeypatch):
     server.server_close()
 
 
+@pytest.mark.parametrize("code, alerts", [(0, 0), (app.PORT_TAKEN, 0), (1, 1)])
+def test_launcher_ends_with_the_app(monkeypatch, code, alerts):
+    class Ended:
+        def __init__(self, *args, **options): pass
+        def poll(self): return code
+    shown = []
+    monkeypatch.setattr(app.subprocess, "Popen", Ended)
+    monkeypatch.setattr(app, "alert", shown.append)
+    monkeypatch.setattr(app, "open_browser", lambda url: pytest.fail("꺼진 앱의 화면을 열었습니다"))
+    started = time.monotonic()
+    app.start_in_background(app.read_arguments(["--port", "1"]), "")
+    assert time.monotonic() - started < 5 and len(shown) == alerts
+
+
 def test_waiting_page_is_noticed(tmp_path):
     server = app.make_server(Fake(tmp_path), 0)
     threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -30,6 +30,7 @@ DEFAULT_FOLDER = Path.home() / "Downloads" / "YouTube"
 SITE = "https://wbmaker2.github.io"  # 다른 사이트 중 이곳의 화면만 앱에 연결할 수 있다.
 RELEASE = "1.2.0"
 PORT = 8765
+PORT_TAKEN = 3  # 다른 프로그램이 포트를 쓰고 있어 끝냈다는 종료 코드
 API_VERSION = 3  # 화면과 앱이 주고받는 내용이 바뀌면 static/app.js의 VERSION과 함께 올린다.
 FILES = {"/licenses.txt": "licenses.txt", "/manifest.webmanifest": "manifest.webmanifest", "/icon.svg": "icon.svg", "/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/SUIT-Variable.woff2": "SUIT-Variable.woff2", "/example.svg": "example.svg"}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
@@ -205,9 +206,10 @@ def ask(port: int, path: str, post: bool = False) -> dict | None:
         return None
 
 
-def wait_for(port: int, running: bool, seconds: float = 30) -> bool:
+def wait_for(port: int, running: bool, seconds: float = 30, process: subprocess.Popen | None = None) -> bool:
+    """앱이 켜지거나 꺼지기를 기다린다. process가 끝나 버리면 더 기다리지 않는다."""
     deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    while time.monotonic() < deadline and (process is None or process.poll() is None):
         if (ask(port, "state") is not None) == running:
             return True
         time.sleep(.2)
@@ -241,9 +243,12 @@ def start_in_background(args: argparse.Namespace, url: str) -> None:
     command = [sys.executable, "--server", "--no-browser", "--port", str(args.port)]
     if args.folder:
         command += ["--folder", str(args.folder)]
-    subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
-    if not wait_for(args.port, running=True, seconds=60):
+    process = subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    # 여기서 오래 남아 있으면 그동안 macOS가 앱을 새로 켜 주지 않는다. 켠 앱이 끝났으면 함께 끝낸다.
+    if not wait_for(args.port, running=True, seconds=60, process=process):
+        if process.poll() in (0, PORT_TAKEN):  # 켜지자마자 껐거나, 까닭을 이미 알렸다.
+            return
         alert(f"앱을 켜지 못했습니다. 컴퓨터를 다시 시작한 뒤에도 같으면 이 파일의 내용을 알려 주세요: {LOG}")
     elif not args.no_browser:
         if page_is_waiting(args.port):
@@ -290,7 +295,7 @@ def main() -> None:
         server = make_server(downloader, args.port)
     except OSError:
         alert(f"다른 프로그램이 {args.port}번 포트를 쓰고 있어 앱을 켤 수 없습니다. 그 프로그램을 끄고 다시 켜 주세요.")
-        sys.exit(1)
+        sys.exit(PORT_TAKEN)
     downloader.clean_leftovers()
     engine.keep_updated()
     print(f"유튜브 다운로드 앱이 켜졌습니다: {url}\n저장 폴더: {downloader.folder}\n끄려면 화면에서 '앱 끄기'를 누르세요.", flush=True)
