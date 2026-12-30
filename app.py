@@ -13,6 +13,7 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 from desktop import (FROZEN, MAC, WINDOWS, LogFile, alert, choose_folder, find_ffmpeg, open_browser,
                      open_path, opened_by_link, register_link, self_test)
@@ -179,6 +180,11 @@ class Server(ThreadingHTTPServer):
     # Windows에서는 이 값이 켜져 있으면 다른 프로그램이 쓰는 포트도 함께 열려 버린다.
     allow_reuse_address = not WINDOWS
     page_seen = float("-inf")
+
+    def server_bind(self) -> None:
+        """HTTPServer는 여기서 127.0.0.1의 이름을 DNS에 묻는데, 답이 없으면 30초 넘게 멈춘다. 쓰지 않는 이름이라 묻지 않는다."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def make_server(downloader: Downloader, port: int) -> Server:

@@ -495,6 +495,16 @@ def test_ordinary_arguments_still_work():
     assert (args.port, args.folder, args.no_browser) == (9999, Path("x"), False)
 
 
+def test_start_never_waits_for_dns(tmp_path, monkeypatch):
+    def slow(*args):
+        raise AssertionError("DNS에 물었습니다")
+    for name in ("getfqdn", "gethostbyaddr"):
+        monkeypatch.setattr(app.http.client.socket, name, slow)
+    server = app.make_server(Fake(tmp_path), 0)
+    assert server.server_port == server.server_address[1] > 0
+    server.server_close()
+
+
 def test_waiting_page_is_noticed(tmp_path):
     server = app.make_server(Fake(tmp_path), 0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
