@@ -2,6 +2,7 @@ import hashlib
 import http.client
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -16,7 +17,7 @@ import app
 import desktop
 import engine as engine_module
 from downloader import (TEMP_PREFIX, Downloader, UserError, build_options, friendly_error,
-                        parse_video_id, subtitle_language, unique_path)
+                        parse_video_id, subtitle_language, title_limit, unique_path)
 from engine import Engine
 
 ID = "jNQXAC9IVRw"
@@ -379,3 +380,28 @@ def test_windows_folder_script(monkeypatch, tmp_path):
     check = check.replace("$dialog.SelectedPath", "'C:\\영상 폴더'")
     monkeypatch.setattr(desktop, "WINDOWS_FOLDER_SCRIPT", check)
     assert desktop.choose_folder() == Path("C:\\영상 폴더")
+
+
+def test_long_titles_fit_windows_paths():
+    tail = " [1080p].f137.mp4.part-Frag123.part"
+    for folder in ("C:\\Users\\hong\\Downloads\\YouTube", "D:\\" + "a" * 120):
+        temp = Path(f"{folder}\\{TEMP_PREFIX}12345678")
+        assert len(f"{temp}\\") + title_limit(temp, windows=True) + len(tail) < 260
+    assert title_limit(temp, windows=False) == 170
+
+
+@pytest.mark.skipif(desktop.WINDOWS, reason="Mac용 실행 파일")
+def test_start_command_repairs_interrupted_install(tmp_path):
+    venv = tmp_path / ".youtube-downloader/venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)  # 설치가 끊긴 상태
+    (venv / "leftover").touch()
+    (tmp_path / "app").mkdir()
+    script = tmp_path / "app/start.command"
+    script.write_bytes((Path(app.__file__).parent / "start.command").read_bytes())
+    (tmp_path / "app/requirements.txt").write_text("")
+    (tmp_path / "app/app.py").write_text("print('started')")
+    (tmp_path / "other").touch()
+    env = {**os.environ, "HOME": str(tmp_path)}
+    done = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+    assert done.stdout.strip().endswith("started"), done.stdout + done.stderr
+    assert not (venv / "leftover").exists() and (tmp_path / "other").exists()

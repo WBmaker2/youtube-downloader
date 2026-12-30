@@ -4,7 +4,8 @@ cd "$(dirname "$0")" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 VENV="$HOME/.youtube-downloader/venv"
 
-if [ ! -x "$VENV/bin/python" ]; then
+# 첫 설치가 중간에 끊겼으면 pip가 없으므로 이 폴더만 다시 만든다.
+if ! "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
   PY=""
   for c in python3.13 python3.12 python3.14 python3.11 python3; do
     if command -v "$c" >/dev/null && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then PY="$c"; break; fi
@@ -15,7 +16,7 @@ if [ ! -x "$VENV/bin/python" ]; then
     exit 1
   fi
   echo "처음 실행이라 필요한 도구를 설치합니다. 잠시 기다려 주세요."
-  "$PY" -m venv "$VENV" || exit 1
+  "$PY" -m venv --clear "$VENV" || exit 1
 fi
 
 # 유튜브가 자주 바뀌므로 켤 때마다 최신 버전을 확인합니다. 실패해도 기존 버전으로 켭니다.

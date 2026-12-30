@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from desktop import tool
+from desktop import WINDOWS, tool
 from engine import Engine
 
 TEMP_PREFIX = ".ytdl-temp-"
@@ -139,6 +139,14 @@ def ydl_format(option: dict) -> dict:
             # 대부분의 기기에서 바로 재생되도록 H.264 + AAC를 우선한다.
             "format_sort": ["lang", f"res:{option['res']}", "vcodec:h264", "acodec:aac"],
             "postprocessors": [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}]}
+
+
+def title_limit(temp: Path, windows: bool = WINDOWS) -> int:
+    """제목에 쓸 바이트 수. Windows는 전체 경로가 260자를 넘으면 저장하지 못한다."""
+    if not windows:
+        return 170
+    tail = 45  # " [1080p].f137.mp4.part-Frag123.part" 같은 꼬리
+    return max(20, min(170, 259 - len(str(temp)) - tail))
 
 
 def unique_path(folder: Path, name: str) -> Path:
@@ -299,7 +307,7 @@ class Downloader:
                 job["status"] = "cancelled"
                 return
             job["status"] = "downloading"
-        temp = job["_folder"] / f"{TEMP_PREFIX}{job['id']}"
+        temp = job["_folder"] / f"{TEMP_PREFIX}{job['id'][:8]}"
         try:
             temp.mkdir(parents=True)
             self.fetch(job, temp)
@@ -363,7 +371,7 @@ class Downloader:
             job.update(status="processing", percent=99.0, eta=None)
 
         opts = {**self._base(), **ydl_format(job["_option"]),
-                "outtmpl": str(temp).replace("%", "%%") + f"/%(title).170B [{'MP3' if job['key'] == AUDIO else job['label']}].%(ext)s",
+                "outtmpl": str(temp).replace("%", "%%") + f"/%(title).{title_limit(temp)}B [{'MP3' if job['key'] == AUDIO else job['label']}].%(ext)s",
                 "progress_hooks": [on_progress], "postprocessor_hooks": [on_postprocess]}
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.extract_info(f"https://www.youtube.com/watch?v={job['video']}")

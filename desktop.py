@@ -134,6 +134,7 @@ def self_test(folder: Path, engine) -> dict:
     run(ffmpeg, "-y", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac", audio)
 
     def convert(module) -> None:
+        Path(merged).unlink(missing_ok=True)  # Windows는 이미 있는 파일 위로 이름을 바꾸지 못한다.
         with module.YoutubeDL({"quiet": True, "ffmpeg_location": ffmpeg}) as ydl:
             merger = module.postprocessor.FFmpegMergerPP(ydl)
             merger.run({"filepath": merged, "__files_to_merge": [video, audio],
