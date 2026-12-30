@@ -8,10 +8,10 @@ set "PYTHONUTF8=1"
 
 if exist "%PY%" goto update
 set "BASE="
-py -3 -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1 && set "BASE=py -3"
-if not defined BASE python -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1 && set "BASE=python"
+py -3 -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>&1 && set "BASE=py -3"
+if not defined BASE python -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>&1 && set "BASE=python"
 if not defined BASE (
-  echo Python 3.10 or newer is required. Install it from https://www.python.org/downloads/ and run this again.
+  echo Python 3.11 or newer is required. Install it from https://www.python.org/downloads/ and run this again.
   pause
   exit /b 1
 )

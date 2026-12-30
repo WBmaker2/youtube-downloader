@@ -4,3 +4,5 @@ __pycache__/
 .bkit/
 .claude/
 .venv/
+build/
+dist/

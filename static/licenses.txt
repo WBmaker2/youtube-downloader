@@ -1,0 +1,25 @@
+유튜브 영상 받기: 포함된 도구의 라이선스
+
+설치 파일(YoutubeDownloader)에는 아래 도구가 들어 있습니다. 각 도구의 권리는 만든 이들에게 있습니다.
+설치 파일 안의 이 문서에는 라이선스 전문도 함께 들어 있습니다.
+
+FFmpeg              GPL v3 이상으로 배포. 앱과 별개의 프로그램으로 실행됩니다.
+  소스: https://ffmpeg.org/releases/ (이 앱에 든 버전은 설치 파일 안의 문서에 적혀 있습니다)
+  빌드: https://github.com/imageio/imageio-ffmpeg , https://github.com/imageio/imageio-binaries
+  함께 빌드된 x264: https://code.videolan.org/videolan/x264 , x265: https://bitbucket.org/multicoreware/x265_git
+  GPL 전문: https://github.com/WBmaker2/youtube-downloader/blob/main/packaging/GPL-3.0.txt
+Deno                MIT            https://github.com/denoland/deno
+yt-dlp              Unlicense      https://github.com/yt-dlp/yt-dlp
+yt-dlp-ejs          Unlicense, MIT, ISC   https://github.com/yt-dlp/ejs
+Python              PSF License    https://www.python.org
+imageio-ffmpeg      BSD 2-Clause   https://github.com/imageio/imageio-ffmpeg
+Requests            Apache 2.0     https://github.com/psf/requests
+urllib3             MIT            https://github.com/urllib3/urllib3
+websockets          BSD 3-Clause   https://github.com/python-websockets/websockets
+certifi             MPL 2.0        https://github.com/certifi/python-certifi
+charset-normalizer  MIT            https://github.com/jawah/charset_normalizer
+idna                BSD 3-Clause   https://github.com/kjd/idna
+PyCryptodome        BSD 2-Clause, Public Domain   https://github.com/Legrandin/pycryptodome
+Brotli              MIT            https://github.com/google/brotli
+PyInstaller         GPL v2 이상(묶은 앱에는 적용되지 않는 예외 포함)   https://github.com/pyinstaller/pyinstaller
+SUIT 글꼴           SIL OFL 1.1    https://github.com/sun-typeface/SUIT

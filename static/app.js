@@ -6,13 +6,13 @@ const MAX_URLS = 30;
 // GitHub Pages에서 열면 내 컴퓨터에서 켜 둔 앱에 연결하고, 앱이 직접 연 화면이면 그대로 쓴다.
 const REMOTE = !["127.0.0.1", "localhost"].includes(location.hostname);
 const BASE = REMOTE ? "http://127.0.0.1:8765/api/" : "/api/";
-const VERSION = 2;
+const VERSION = 3;
 const NETWORK = REMOTE ? loopback() : {};
 const memory = {
   get(key) { try { return localStorage.getItem("ytdl-" + key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem("ytdl-" + key, value); } catch { /* 저장하지 못해도 쓸 수 있다. */ } },
 };
-let videos = [], timer = null, lookup = 0;
+let videos = [], timer = null, lookup = 0, closed = false;
 
 /** 이 옵션의 값을 모르는 브라우저는 오류를 내므로, 만들어 보고 될 때만 쓴다. */
 function loopback() {
@@ -247,10 +247,12 @@ async function refresh() {
   const state = await api("state");
   render(state);
   clearTimeout(timer);
+  if (closed) return;
   if (state.jobs.some((job) => ACTIVE.includes(job.status))) timer = setTimeout(poll, 700);
 }
 async function poll() {
   try { await refresh(); $("jobs-error").textContent = ""; } catch (error) {
+    if (closed) return;
     $("jobs-error").textContent = error.message;
     timer = setTimeout(poll, 3000);
   }
@@ -264,14 +266,14 @@ for (const [id, path] of [["folder-open", "folder/open"], ["folder-choose", "fol
 
 function showConnected(connected) {
   $("setup").hidden = connected;
-  $("address").hidden = $("jobs").hidden = !connected;
+  $("address").hidden = $("jobs").hidden = $("quit").hidden = !connected;
 }
 async function connect() {
   $("connect-error").textContent = "";
   $("connect").disabled = true;
   try {
     const state = await api("state");
-    if (state.version !== VERSION) throw new Error("설치된 앱과 이 화면의 버전이 다릅니다. 앱을 끄고 아래 방법으로 다시 설치해 주세요.");
+    if (state.version !== VERSION) throw new Error("설치된 앱과 이 화면의 버전이 다릅니다. 앱을 끄고 아래에서 새 버전을 받아 주세요.");
     memory.set("connected", "1");
     showConnected(true);
     $("url").focus();
@@ -284,16 +286,38 @@ async function connect() {
   }
 }
 $("connect").addEventListener("click", connect);
-$("copy").addEventListener("click", async () => {
+$("quit").addEventListener("click", async () => {
+  const busy = [...rows.values()].some((entry) => ACTIVE.includes(entry.state));
+  if (busy && !confirm("받는 중인 영상이 있습니다. 취소하고 앱을 끌까요?")) return;
+  $("jobs-error").textContent = "";
   try {
-    await navigator.clipboard.writeText($("install").textContent);
-    $("copy").textContent = "복사됨";
-    setTimeout(() => { $("copy").textContent = "복사"; }, 2000);
-  } catch { getSelection().selectAllChildren($("install")); }
+    await api("quit", {});
+    clearTimeout(timer);
+    closed = true;
+    $("video").hidden = $("jobs").hidden = $("address").hidden = $("quit").hidden = true;
+    $("find-error").textContent = "";
+    $("live").textContent = $("closed").textContent = "앱을 껐습니다. 이 창을 닫아도 됩니다. 다시 쓰려면 앱을 켜세요.";
+  } catch (error) { $("jobs-error").textContent = error.message; }
 });
 
+/** 접속한 컴퓨터에 맞는 파일을 먼저 보여 준다. 휴대폰에서는 받을 수 없다고 알린다. */
+function showDownloads() {
+  const agent = navigator.userAgent;
+  const tablet = /Macintosh/.test(agent) && navigator.maxTouchPoints > 1;  // iPad는 Mac이라고 답한다.
+  if (tablet || /Android|iPhone|iPad|iPod/.test(agent)) {
+    $("computer").hidden = true;
+    $("lead").textContent = "휴대폰과 태블릿에서는 쓸 수 없습니다. Mac이나 Windows 컴퓨터에서 이 주소를 열어 주세요.";
+  } else if (/Windows/.test(agent)) {
+    $("downloads").prepend($("downloads").querySelector("[data-os=windows]"));
+  }
+}
+
 if (REMOTE) {
+  showDownloads();
   showConnected(false);
   // 처음 온 사람에게 권한 창이 갑자기 뜨지 않도록, 한 번 연결한 뒤에만 자동으로 연결한다.
   if (memory.get("connected")) connect();
-} else poll();
+} else {
+  $("quit").hidden = false;
+  poll();
+}

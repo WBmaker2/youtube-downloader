@@ -10,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import yt_dlp
-from yt_dlp.utils import DownloadCancelled
+from desktop import tool
+from engine import Engine
 
 TEMP_PREFIX = ".ytdl-temp-"
 AUDIO = "audio"
@@ -20,6 +20,10 @@ HISTORY_LIMIT = 200
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
          "youtu.be", "www.youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"}
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+class Cancelled(Exception):
+    pass
 
 
 class UserError(Exception):
@@ -155,13 +159,14 @@ class _Quiet:
 
 class Downloader:
     def __init__(self, folder: Path, ffmpeg: str | None = None, workers: int = 2,
-                 history: Path | None = None):
+                 history: Path | None = None, engine: Engine | None = None):
         self.folder = Path(folder)
         self.ffmpeg = ffmpeg
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
         self.videos: dict[str, dict] = {}
         self.pool = ThreadPoolExecutor(max_workers=workers)
+        self.engine = engine or Engine()
         self.history = history
         self._load()
 
@@ -193,13 +198,13 @@ class Downloader:
     def _base(self) -> dict:
         opts = {"quiet": True, "no_warnings": True, "noprogress": True, "logger": _Quiet(),
                 "noplaylist": True, "socket_timeout": 20, "retries": 5, "cachedir": False,
-                "js_runtimes": {"deno": {}, "node": {}}}
+                "js_runtimes": {"deno": {"path": tool("deno")}} if tool("deno") else {"deno": {}, "node": {}}}
         if self.ffmpeg:
             opts["ffmpeg_location"] = self.ffmpeg
         return opts
 
     def extract(self, video_id: str) -> dict:
-        with yt_dlp.YoutubeDL(self._base()) as ydl:
+        with self.engine.use() as yt_dlp, yt_dlp.YoutubeDL(self._base()) as ydl:
             return ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
 
     def lookup(self, text: str) -> dict:
@@ -305,7 +310,7 @@ class Downloader:
                 except Exception as error:  # 자막 때문에 다 받은 영상을 버리지 않는다.
                     print(f"[자막 오류] {job['title']}: {error}", flush=True)
             if job["_cancel"].is_set():
-                raise DownloadCancelled()
+                raise Cancelled()
             files = [p for p in temp.iterdir() if p.is_file() and p.suffix in (".mp4", ".mp3")]
             if len(files) != 1:
                 raise RuntimeError("expected one output file")
@@ -333,11 +338,15 @@ class Downloader:
                 self._save()
 
     def fetch(self, job: dict, temp: Path) -> None:
+        with self.engine.use() as yt_dlp:
+            self._fetch(yt_dlp, job, temp)
+
+    def _fetch(self, yt_dlp, job: dict, temp: Path) -> None:
         seen: dict[str, tuple[int, int]] = {}
 
         def on_progress(d: dict) -> None:
             if job["_cancel"].is_set():
-                raise DownloadCancelled()
+                raise yt_dlp.utils.DownloadCancelled()
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             seen[d.get("filename", "")] = (d.get("downloaded_bytes") or 0, total)
             got = sum(a for a, _ in seen.values())
@@ -350,7 +359,7 @@ class Downloader:
 
         def on_postprocess(d: dict) -> None:
             if job["_cancel"].is_set():
-                raise DownloadCancelled()
+                raise yt_dlp.utils.DownloadCancelled()
             job.update(status="processing", percent=99.0, eta=None)
 
         opts = {**self._base(), **ydl_format(job["_option"]),
@@ -364,5 +373,5 @@ class Downloader:
                 "subtitleslangs": [job["_language"]], "subtitlesformat": "srt/vtt/best",
                 "outtmpl": str(temp).replace("%", "%%") + "/subtitle.%(ext)s",
                 "postprocessors": [{"key": "FFmpegSubtitlesConvertor", "format": "srt", "when": "before_dl"}]}
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with self.engine.use() as yt_dlp, yt_dlp.YoutubeDL(opts) as ydl:
             ydl.extract_info(f"https://www.youtube.com/watch?v={job['video']}")

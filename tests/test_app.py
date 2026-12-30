@@ -1,16 +1,23 @@
+import hashlib
 import http.client
+import io
 import json
+import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
+import desktop
+import engine as engine_module
 from downloader import (TEMP_PREFIX, Downloader, UserError, build_options, friendly_error,
                         parse_video_id, subtitle_language, unique_path)
+from engine import Engine
 
 ID = "jNQXAC9IVRw"
 
@@ -243,3 +250,132 @@ def test_page_and_app_agree():
     assert f"const VERSION = {app.API_VERSION};" in script
     for name in app.FILES.values():
         assert (app.STATIC / name).is_file()
+
+
+def wheel(files):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        for name, text in files.items():
+            archive.writestr(name, text)
+    return data.getvalue()
+
+
+NEW = "2999.01.02"
+GOOD = """
+class YoutubeDL:
+    def __init__(self, options): pass
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def get_info_extractor(self, name): pass
+"""
+
+
+@pytest.fixture
+def pypi(monkeypatch):
+    """PyPI 대신 가짜 wheel을 돌려준다."""
+    site = {}
+
+    def publish(code, digest=None):
+        packages = {"yt-dlp": (NEW, {"yt_dlp/__init__.py": code, "evil.py": "x"}), "yt-dlp-ejs": ("9.9", {"yt_dlp_ejs/__init__.py": ""})}
+        for name, (version, files) in packages.items():
+            data, url = wheel(files), f"https://files.pythonhosted.org/{name}.whl"
+            page = {"info": {"version": version, "requires_python": ">=3.10",
+                             "requires_dist": ['yt-dlp-ejs==9.9; extra == "default"']},
+                    "urls": [{"packagetype": "bdist_wheel", "filename": f"{name}-py3-none-any.whl", "url": url,
+                              "digests": {"sha256": digest or hashlib.sha256(data).hexdigest()}}]}
+            site[url] = data
+            site[f"https://pypi.org/pypi/{name}/json" if name == "yt-dlp" else f"https://pypi.org/pypi/{name}/9.9/json"] = json.dumps(page).encode()
+    monkeypatch.setattr(engine_module, "fetch", lambda url, limit=0: site[url])
+    yield publish
+    Engine()._load(None)  # 다음 테스트는 원래 yt-dlp를 쓴다.
+
+
+def test_update_waits_until_idle_and_survives_restart(tmp_path, pypi):
+    pypi(GOOD)
+    engine = Engine(tmp_path)
+    with engine.use() as old:
+        assert engine.check() == NEW
+        with engine.use() as same:
+            assert same is old
+    with engine.use() as new:
+        assert Path(new.__file__).is_relative_to(tmp_path) and engine.version == NEW
+    assert engine.check() is None
+    assert not (tmp_path / NEW / "evil.py").exists()
+    (tmp_path / "2001.01.01").mkdir()
+    again = Engine(tmp_path)
+    again.clean()
+    assert again.version == NEW
+    assert sorted(p.name for p in tmp_path.iterdir()) == [NEW, "current.json"]
+
+
+def test_broken_update_falls_back(tmp_path, pypi):
+    pypi("raise RuntimeError('broken')")
+    engine = Engine(tmp_path)
+    engine.check()
+    with engine.use() as module:
+        assert engine.version == engine.bundled and not Path(module.__file__).is_relative_to(tmp_path)
+    assert engine.check() is None  # 같은 버전을 되풀이해서 받지 않는다.
+
+
+def test_update_rejects_wrong_hash(tmp_path, pypi):
+    pypi(GOOD, digest="0" * 64)
+    engine = Engine(tmp_path)
+    with pytest.raises(ValueError, match="sha256"):
+        engine.check()
+    assert engine.pending is None and list(tmp_path.iterdir()) == []
+
+
+def test_quit_and_second_start(tmp_path, monkeypatch):
+    server = app.make_server(Fake(tmp_path), 0)
+    port = server.server_port
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    assert app.already_running(port)
+    monkeypatch.setattr(app, "ask", lambda port, path, post=False: {"release": "0.1", "jobs": [{"status": "downloading"}]})
+    assert app.already_running(port)  # 받는 중이면 예전 버전도 끄지 않는다.
+    monkeypatch.undo()
+    monkeypatch.setattr(app, "RELEASE", "9.9.9")
+    server.downloader.engine.version = "x"
+    real = app.ask
+    monkeypatch.setattr(app, "ask", lambda p, path, post=False: (real(p, path, post) or None) and {**real(p, path, post), "release": "1.0.0"}
+                        if path == "state" else real(p, path, post))
+    closer = threading.Thread(target=lambda: (thread.join(), server.server_close()))
+    closer.start()
+    assert not app.already_running(port)  # 다른 버전이 쉬고 있으면 끄고 새로 켠다.
+    closer.join(5)
+    assert not thread.is_alive()
+
+
+def test_other_program_on_the_port_is_left_alone(tmp_path):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Other(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"[1]")
+
+        def log_message(self, *args): pass
+    other = HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    assert app.ask(other.server_port, "state") is None
+    with pytest.raises(OSError):
+        app.make_server(Fake(tmp_path), other.server_port)
+    other.shutdown()
+    other.server_close()
+
+
+def test_log_is_limited(tmp_path):
+    log = desktop.LogFile(tmp_path / "app.log", limit=50)
+    for _ in range(20):
+        print("열 글자쯤 되는 줄", file=log)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["app.log", "app.old.log"]
+    assert all(p.stat().st_size < 120 for p in tmp_path.iterdir())
+
+
+@pytest.mark.skipif(not desktop.WINDOWS, reason="Windows에서만")
+def test_windows_folder_script(monkeypatch, tmp_path):
+    check = desktop.WINDOWS_FOLDER_SCRIPT.replace("$dialog.ShowDialog($owner)", "[System.Windows.Forms.DialogResult]::OK")
+    check = check.replace("$dialog.SelectedPath", "'C:\\영상 폴더'")
+    monkeypatch.setattr(desktop, "WINDOWS_FOLDER_SCRIPT", check)
+    assert desktop.choose_folder() == Path("C:\\영상 폴더")

@@ -2,24 +2,33 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import mimetypes
 import os
 import subprocess
 import sys
-import webbrowser
+import threading
+import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from downloader import Downloader, UserError, friendly_error
+from desktop import (FROZEN, MAC, WINDOWS, LogFile, alert, choose_folder, find_ffmpeg, open_browser,
+                     open_path, self_test)
+from downloader import ACTIVE, Downloader, UserError, friendly_error
+from engine import Engine
 
 STATIC = Path(__file__).resolve().parent / "static"
 CONFIG = Path.home() / ".youtube-downloader" / "config.json"
 HISTORY = CONFIG.with_name("history.json")
+LOG = CONFIG.with_name("app.log")
+ENGINE = CONFIG.with_name("engine")
 DEFAULT_FOLDER = Path.home() / "Downloads" / "YouTube"
 SITE = "https://wbmaker2.github.io"  # 다른 사이트 중 이곳의 화면만 앱에 연결할 수 있다.
-API_VERSION = 2  # 화면과 앱이 주고받는 내용이 바뀌면 static/app.js의 VERSION과 함께 올린다.
-FILES = {"/manifest.webmanifest": "manifest.webmanifest", "/icon.svg": "icon.svg", "/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/SUIT-Variable.woff2": "SUIT-Variable.woff2"}
+RELEASE = "1.0.0"
+API_VERSION = 3  # 화면과 앱이 주고받는 내용이 바뀌면 static/app.js의 VERSION과 함께 올린다.
+FILES = {"/licenses.txt": "licenses.txt", "/manifest.webmanifest": "manifest.webmanifest", "/icon.svg": "icon.svg", "/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/SUIT-Variable.woff2": "SUIT-Variable.woff2"}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
        "img-src 'self' https://i.ytimg.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -34,27 +43,6 @@ def load_folder() -> Path:
 def save_folder(folder: Path) -> None:
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     CONFIG.write_text(json.dumps({"folder": str(folder)}, ensure_ascii=False), "utf-8")
-
-
-def choose_folder() -> Path | None:
-    """macOS의 폴더 선택 창을 띄운다. 취소하면 None."""
-    script = ('tell application "System Events"\nactivate\n'
-              'POSIX path of (choose folder with prompt "영상을 저장할 폴더를 선택하세요")\nend tell')
-    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
-    if result.returncode:
-        if "-128" in result.stderr:
-            return None
-        raise UserError("폴더 선택 창을 열지 못했습니다. 시스템 설정의 자동화 권한을 확인해 주세요.")
-    return Path(result.stdout.strip())
-
-
-def open_path(path: Path, select: bool = False) -> None:
-    if sys.platform == "darwin":
-        subprocess.Popen(["open", "-R", str(path)] if select else ["open", str(path)])
-    elif os.name == "nt":
-        os.startfile(path.parent if select else path)
-    else:
-        subprocess.Popen(["xdg-open", str(path.parent if select else path)])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -97,8 +85,9 @@ class Handler(BaseHTTPRequestHandler):
         return ok
 
     def state(self) -> dict:
-        return {"app": "youtube-downloader", "version": API_VERSION, "folder": str(self.dl.folder),
-                "canChoose": sys.platform == "darwin", "jobs": self.dl.list()}
+        return {"app": "youtube-downloader", "version": API_VERSION, "release": RELEASE,
+                "engine": self.dl.engine.version, "folder": str(self.dl.folder),
+                "canChoose": MAC or WINDOWS, "jobs": self.dl.list()}
 
     def do_OPTIONS(self) -> None:
         """웹 화면이 요청을 보내기 전에 브라우저가 허용 여부를 묻는 단계."""
@@ -135,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError
             self.json(self.action(self.path.strip("/").split("/"), data))
+            if self.path == "/api/quit":  # 답을 보낸 뒤에 끈다.
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
         except (UnicodeDecodeError, ValueError):
             self.json({"error": "요청을 읽을 수 없습니다."}, 400)
         except BrokenPipeError:
@@ -162,8 +153,15 @@ class Handler(BaseHTTPRequestHandler):
             case ["api", "folder", "open"]:
                 self.dl.folder.mkdir(parents=True, exist_ok=True)
                 open_path(self.dl.folder)
-            case ["api", "folder", "choose"] if sys.platform == "darwin":
-                if folder := choose_folder():
+            case ["api", "quit"]:
+                pass
+            case ["api", "folder", "choose"] if MAC or WINDOWS:
+                try:
+                    folder = choose_folder()
+                except OSError as error:
+                    print(f"[오류] {error}", flush=True)
+                    raise UserError("폴더 선택 창을 열지 못했습니다. Mac이라면 시스템 설정의 자동화 권한을 확인해 주세요.")
+                if folder:
                     save_folder(folder)
                     self.dl.folder = folder
             case _:
@@ -171,19 +169,62 @@ class Handler(BaseHTTPRequestHandler):
         return self.state()
 
 
-def make_server(downloader: Downloader, port: int) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    server.daemon_threads = True
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # Windows에서는 이 값이 켜져 있으면 다른 프로그램이 쓰는 포트도 함께 열려 버린다.
+    allow_reuse_address = not WINDOWS
+
+
+def make_server(downloader: Downloader, port: int) -> Server:
+    server = Server(("127.0.0.1", port), Handler)
     server.downloader = downloader
     return server
 
 
-def find_ffmpeg() -> str | None:
+def ask(port: int, path: str, post: bool = False) -> dict | None:
+    """이 컴퓨터에서 이미 켜진 앱에 묻는다. 이 앱이 아니거나 답이 없으면 None."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/api/{path}", b"{}" if post else None,
+                                     {"X-App": "youtube-downloader"})
     try:
-        import imageio_ffmpeg
-        return imageio_ffmpeg.get_ffmpeg_exe()
-    except (ImportError, RuntimeError):
-        return None  # yt-dlp가 컴퓨터에 설치된 ffmpeg를 찾는다.
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3) as response:
+            data = json.load(response)
+        return data if data.get("app") == "youtube-downloader" else None
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return None
+
+
+def wait_for(port: int, running: bool, seconds: float = 30) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if (ask(port, "state") is not None) == running:
+            return True
+        time.sleep(.2)
+    return False
+
+
+def already_running(port: int) -> bool:
+    """켜진 앱이 있으면 True. 다른 버전이고 받는 중인 영상이 없으면 끄고 False."""
+    state = ask(port, "state")
+    if not state:
+        return False
+    busy = any(job["status"] in ACTIVE for job in state.get("jobs", []))
+    if state.get("release") in (None, RELEASE) or busy:
+        return True
+    ask(port, "quit", post=True)
+    return not wait_for(port, running=False, seconds=20)
+
+
+def start_in_background(args: argparse.Namespace, url: str) -> None:
+    """Mac 앱은 서버를 따로 켜 두고 끝낸다. 그래야 다시 더블클릭했을 때 화면을 또 열 수 있다."""
+    command = [sys.executable, "--server", "--no-browser", "--port", str(args.port)]
+    if args.folder:
+        command += ["--folder", str(args.folder)]
+    subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    if not wait_for(args.port, running=True, seconds=60):
+        alert(f"앱을 켜지 못했습니다. 컴퓨터를 다시 시작한 뒤에도 같으면 이 파일의 내용을 알려 주세요: {LOG}")
+    elif not args.no_browser:
+        open_browser(url)
 
 
 def main() -> None:
@@ -191,28 +232,48 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--folder", type=Path, help="이번 실행에만 쓸 저장 폴더")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--server", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--self-test", type=Path, help=argparse.SUPPRESS)
+    if FROZEN:
+        sys.stdout = sys.stderr = LogFile(LOG)
     args = parser.parse_args()
     url = f"http://127.0.0.1:{args.port}"
+    if args.self_test:
+        self_test(args.self_test.resolve(), Engine(args.self_test.resolve() / "engine"))
+        return
+    if already_running(args.port):
+        print(f"앱이 이미 켜져 있습니다: {url}", flush=True)
+        if not args.no_browser:
+            open_browser(url)
+        return
+    if FROZEN and MAC and not args.server:
+        start_in_background(args, url)
+        return
+    engine = Engine(ENGINE if FROZEN else None)
     downloader = Downloader((args.folder or load_folder()).expanduser().resolve(), find_ffmpeg(),
-                            history=None if args.folder else HISTORY)
+                            history=None if args.folder else HISTORY, engine=engine)
     try:
         server = make_server(downloader, args.port)
     except OSError:
-        print(f"{args.port}번 포트를 이미 쓰고 있습니다. 앱이 켜져 있는지 {url} 에서 확인해 주세요.")
-        if not args.no_browser:
-            webbrowser.open(url)
+        alert(f"다른 프로그램이 {args.port}번 포트를 쓰고 있어 앱을 켤 수 없습니다. 그 프로그램을 끄고 다시 켜 주세요.")
         sys.exit(1)
     downloader.clean_leftovers()
-    print(f"유튜브 다운로드 앱이 켜졌습니다: {url}\n저장 폴더: {downloader.folder}\n끄려면 이 창에서 Control+C를 누르세요.", flush=True)
+    engine.keep_updated()
+    print(f"유튜브 다운로드 앱이 켜졌습니다: {url}\n저장 폴더: {downloader.folder}\n끄려면 화면에서 '앱 끄기'를 누르세요.", flush=True)
     if not args.no_browser:
-        webbrowser.open(url)
+        open_browser(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n앱을 끄는 중입니다.")
+        print("\n앱을 끄는 중입니다.", flush=True)
     finally:
         server.server_close()
+        # 응답 없는 연결 때문에 앱이 남지 않게 한다. 임시 파일은 다음에 켤 때 지운다.
+        limit = threading.Timer(15, os._exit, [0])
+        limit.daemon = True
+        limit.start()
         downloader.stop()
+        print("앱을 껐습니다.", flush=True)
 
 
 if __name__ == "__main__":

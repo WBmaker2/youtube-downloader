@@ -21,18 +21,39 @@
     <p id="find-error" class="error" role="alert"></p>
   </form>
 
+  <p id="closed" class="closed"></p>
+
   <section id="setup" aria-labelledby="setup-title" hidden>
-    <p class="lead">영상은 내 컴퓨터에서 켠 앱이 받고, 이 화면은 그 앱을 조작합니다.</p>
-    <h2 id="setup-title">앱을 켜고 연결하세요</h2>
-    <button type="button" id="connect">앱에 연결</button>
-    <p id="connect-error" class="error" role="alert"></p>
-    <p class="note">브라우저가 이 기기의 앱이나 로컬 네트워크에 접근해도 되는지 물으면 허용해 주세요. Safari처럼 연결되지 않는 브라우저에서는 앱을 켠 뒤 <a href="http://127.0.0.1:8765">127.0.0.1:8765</a>를 직접 여세요.</p>
-    <h3>Mac에 처음 설치하기</h3>
-    <p>터미널에 이 명령을 붙여넣으면 설치한 뒤 바로 켜집니다. Python 3.10 이상이 필요합니다. 다음부터는 바탕화면의 <strong>유튜브 영상 받기.command</strong>를 더블클릭하세요.</p>
-    <div class="command"><code id="install">curl -fsSL https://wbmaker2.github.io/youtube-downloader/install.sh | bash</code>
-      <button type="button" class="quiet" id="copy">복사</button></div>
-    <h3>Windows에 처음 설치하기</h3>
-    <p><a href="youtube-downloader.zip" download>앱 ZIP 받기</a>를 눌러 압축을 푼 뒤 <strong>start.bat</strong>을 더블클릭하세요. Windows에서는 아직 시험하지 못했습니다.</p>
+    <p class="lead" id="lead">영상은 내 컴퓨터에 설치한 앱이 받고, 이 화면은 그 앱을 조작합니다. 설치는 처음 한 번만 하면 됩니다.</p>
+    <div id="computer">
+      <h2 id="setup-title">앱을 켰다면 연결하세요</h2>
+      <button type="button" id="connect">앱에 연결</button>
+      <p id="connect-error" class="error" role="alert"></p>
+      <p class="note">브라우저가 이 기기의 앱이나 로컬 네트워크에 접근해도 되는지 물으면 허용해 주세요. Safari처럼 연결되지 않는 브라우저에서는 앱이 켜질 때 함께 열리는 <a href="http://127.0.0.1:8765">127.0.0.1:8765</a> 화면을 쓰세요.</p>
+      <h2>처음이라면 앱을 받으세요</h2>
+      <div id="downloads">
+        <section data-os="mac">
+          <h3>Mac</h3>
+          <p><a class="button" href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-mac-apple-silicon.dmg">Apple Silicon용 받기</a>
+            <a class="button" href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-mac-intel.dmg">Intel용 받기</a></p>
+          <p class="note">애플 메뉴의 "이 Mac에 관하여"에서 칩이 M1, M2처럼 M으로 시작하면 Apple Silicon입니다.</p>
+          <ol>
+            <li>받은 파일을 열고 YoutubeDownloader를 응용 프로그램 폴더로 끌어 놓습니다.</li>
+            <li>응용 프로그램 폴더에서 더블클릭합니다. 처음에는 Apple이 확인하지 않은 앱이라는 경고가 나오니 완료를 누릅니다.</li>
+            <li>시스템 설정의 개인정보 보호 및 보안에서 아래쪽의 "그래도 열기"를 누릅니다. 다음부터는 바로 켜집니다.</li>
+          </ol>
+        </section>
+        <section data-os="windows">
+          <h3>Windows</h3>
+          <p><a class="button" href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-windows.exe">Windows용 받기</a></p>
+          <ol>
+            <li>받은 파일을 더블클릭합니다. 설치 과정 없이 바로 켜지며, 켤 때마다 몇 초 걸립니다.</li>
+            <li>"Windows의 PC 보호" 창이 나오면 추가 정보를 누르고 실행을 누릅니다.</li>
+          </ol>
+        </section>
+      </div>
+      <p class="note">경고는 유료 개발자 인증서로 서명하지 않은 앱이라서 나옵니다. <a href="https://github.com/WBmaker2/youtube-downloader">코드</a>와 <a href="https://github.com/WBmaker2/youtube-downloader/releases/latest">파일의 SHA-256 값</a>은 공개되어 있습니다.</p>
+    </div>
   </section>
 
   <section id="video" aria-labelledby="video-title" hidden>
@@ -66,7 +87,10 @@
     <p id="empty" class="note">아직 받은 영상이 없습니다. 위에 주소를 붙여넣어 시작하세요.</p>
   </section>
 </main>
-<footer>직접 올린 영상이나 저작권자가 허락한 영상만 받아 주세요.</footer>
+<footer>
+  <p>직접 올린 영상이나 저작권자가 허락한 영상만 받아 주세요.</p>
+  <p><a href="licenses.txt">포함된 도구의 라이선스</a> <button type="button" class="quiet" id="quit" hidden>앱 끄기</button></p>
+</footer>
 <p id="live" class="sr" role="status"></p>
 <script src="app.js"></script>
 </body>

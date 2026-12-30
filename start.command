@@ -6,11 +6,11 @@ VENV="$HOME/.youtube-downloader/venv"
 
 if [ ! -x "$VENV/bin/python" ]; then
   PY=""
-  for c in python3.13 python3.12 python3.14 python3.11 python3.10 python3; do
-    if command -v "$c" >/dev/null && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then PY="$c"; break; fi
+  for c in python3.13 python3.12 python3.14 python3.11 python3; do
+    if command -v "$c" >/dev/null && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then PY="$c"; break; fi
   done
   if [ -z "$PY" ]; then
-    echo "Python 3.10 이상이 필요합니다. https://www.python.org/downloads/ 에서 설치한 뒤 다시 실행해 주세요."
+    echo "Python 3.11 이상이 필요합니다. https://www.python.org/downloads/ 에서 설치한 뒤 다시 실행해 주세요."
     read -r -p "Enter를 누르면 닫힙니다."
     exit 1
   fi
