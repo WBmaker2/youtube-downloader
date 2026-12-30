@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>유튜브 영상 받기</title>
+<meta name="theme-color" content="#00214c">
+<meta property="og:title" content="유튜브 영상 받기">
+<meta property="og:description" content="유튜브 영상을 내 컴퓨터에 파일로 저장하는 Mac, Windows 앱">
+<meta property="og:type" content="website">
 <meta name="description" content="주소를 붙여넣고 화질을 고르면 유튜브 영상을 내 컴퓨터에 저장합니다.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self' http://127.0.0.1:8765; img-src 'self' https://i.ytimg.com; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icon.svg">
@@ -11,50 +15,120 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<div id="setup">
+  <header class="hero">
+    <div class="bars" id="bars">
+      <div class="pattern grey"></div>
+      <div class="pattern color"></div>
+      <div class="playhead"></div>
+      <input type="range" id="scrub" min="0" max="100" value="100" aria-label="받은 만큼 색이 채워지는 모습 보기">
+    </div>
+    <div class="pitch">
+      <h1>유튜브 영상을<br>내 파일로</h1>
+      <p class="lead" id="lead">주소를 붙여넣고 화질을 고르면 내 컴퓨터에 바로 저장됩니다. Python 같은 다른 프로그램을 설치할 필요가 없는 Mac, Windows용 무료 앱입니다.</p>
+      <div id="computer">
+        <p class="get"><a class="button" id="get" href="#install">앱 받기</a>
+          <button type="button" class="second" id="connect">앱에 연결</button></p>
+        <p class="others" id="others"></p>
+        <p id="connect-error" class="error" role="alert"></p>
+        <p class="small">이미 설치했다면 앱을 켜고 "앱에 연결"을 누르세요. 이때 브라우저가 로컬 네트워크나 이 기기의 앱에 접근해도 되는지 물으면 허용해 주세요.</p>
+      </div>
+      <p class="get" id="phone" hidden><button type="button" id="copy">주소 복사</button></p>
+    </div>
+  </header>
+
+  <main class="story">
+    <section id="install" aria-labelledby="install-title">
+      <h2 id="install-title">세 단계로 시작합니다</h2>
+      <fieldset class="switch">
+        <legend class="sr">컴퓨터 종류</legend>
+        <label><input type="radio" name="os" value="mac" checked><span>Mac</span></label>
+        <label><input type="radio" name="os" value="windows"><span>Windows</span></label>
+      </fieldset>
+      <div data-os="mac">
+        <ol class="steps">
+          <li><h3>앱을 받아 옮깁니다</h3>
+            <p><a href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-mac-apple-silicon.dmg">Apple Silicon Mac용 받기</a><br><a href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-mac-intel.dmg">Intel Mac용 받기</a></p>
+            <p>받은 파일을 열고 YoutubeDownloader를 응용 프로그램 폴더로 끌어 놓습니다. 애플 메뉴의 "이 Mac에 관하여"에서 칩 이름이 M으로 시작하면 Apple Silicon입니다. macOS 12 이상이 필요합니다.</p></li>
+          <li><h3>처음 한 번 열기를 허용합니다</h3>
+            <p>앱을 더블클릭하고, 확인되지 않은 앱이라는 경고가 나오면 완료를 누릅니다. 시스템 설정의 개인정보 보호 및 보안에서 "그래도 열기"를 누르면 다음부터 바로 켜집니다.</p>
+            <p>유료 개발자 인증서로 서명하지 않은 앱이라서 나오는 경고입니다.</p></li>
+          <li><h3>영상 주소를 붙여넣습니다</h3>
+            <p>브라우저에 작업 화면이 열립니다. 유튜브 주소를 붙여넣고 화질을 고른 뒤 내려받기를 누르세요.</p></li>
+        </ol>
+      </div>
+      <div data-os="windows" hidden>
+        <ol class="steps">
+          <li><h3>앱을 받습니다</h3>
+            <p><a href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-windows.exe">Windows용 받기</a></p>
+            <p>설치 과정 없이 받은 파일이 곧 앱입니다. 64비트 Windows에서 씁니다.</p></li>
+          <li><h3>처음 한 번 실행을 허용합니다</h3>
+            <p>앱을 더블클릭하고, "Windows의 PC 보호" 창이 나오면 추가 정보를 누른 뒤 실행을 누릅니다. 켤 때마다 몇 초 걸립니다.</p>
+            <p>유료 개발자 인증서로 서명하지 않은 앱이라서 나오는 창입니다.</p></li>
+          <li><h3>영상 주소를 붙여넣습니다</h3>
+            <p>브라우저에 작업 화면이 열립니다. 유튜브 주소를 붙여넣고 화질을 고른 뒤 내려받기를 누르세요.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section aria-labelledby="can-title">
+      <h2 id="can-title">할 수 있는 일</h2>
+      <div class="show">
+        <dl class="can">
+          <div><dt>여러 주소를 한 번에</dt><dd>주소를 30개까지 붙여넣으면 차례로 받습니다. 하나가 실패해도 나머지는 계속 받습니다.</dd></div>
+          <div><dt>화질 선택과 MP3</dt><dd>영상이 제공하는 화질을 모두 보여 주고, 소리만 MP3로 받을 수도 있습니다.</dd></div>
+          <div><dt>자막 저장</dt><dd>한국어, 영어 순으로 찾아 SRT 파일로 함께 저장합니다. 없으면 자동 생성 자막을 받습니다.</dd></div>
+          <div><dt>받은 기록</dt><dd>앱을 껐다 켜도 받은 영상 목록이 남고, 목록에서 파일을 바로 찾을 수 있습니다.</dd></div>
+        </dl>
+        <figure>
+          <div class="screen" role="img" aria-label="작업 화면 예시. 1080p를 고르고 자막도 받기를 켰습니다. 영상 하나는 62% 받는 중이고 하나는 저장되었습니다.">
+            <div class="choices">
+              <p><i class="on"></i><b>1080p</b><span>약 96MB</span></p>
+              <p><i></i>720p<span>약 41MB</span></p>
+              <p><i></i>소리만 (MP3)<span>약 7.2MB</span></p>
+            </div>
+            <div class="sample now"><div class="film"><img class="thumb grey" src="example.svg" alt=""><img class="thumb color" src="example.svg" alt=""><i></i></div>
+              <div><b>학교 텃밭 일기 3화</b><p>1080p, 62%, 초당 12MB</p></div></div>
+            <div class="sample"><div class="film full"><img class="thumb" src="example.svg" alt=""></div>
+              <div><b>학교 텃밭 일기 2화</b><p>1080p, 88MB 저장됨</p></div></div>
+          </div>
+          <figcaption>작업 화면 예시. 받은 만큼 그림에 색이 돌아옵니다.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section aria-labelledby="ask-title">
+      <h2 id="ask-title">자주 묻는 질문</h2>
+      <details><summary>웹페이지인데 왜 앱이 필요한가요?</summary>
+        <p>브라우저는 웹페이지가 유튜브의 영상을 직접 가져오지 못하게 막습니다. 그래서 내 컴퓨터의 앱이 영상을 받고, 이 화면은 그 앱을 조작합니다. 중간에 다른 다운로드 서버를 거치지 않습니다.</p></details>
+      <details><summary>앱에 연결되지 않습니다</summary>
+        <p>앱이 켜져 있는지, 브라우저에서 접근을 허용했는지 확인해 주세요. Safari는 이 연결을 막습니다. 그럴 때는 앱을 켜면 함께 열리는 <a href="http://127.0.0.1:8765">127.0.0.1:8765</a> 화면을 쓰세요. 기능은 같습니다.</p></details>
+      <details><summary>영상은 어디에 저장되나요?</summary>
+        <p>다운로드 폴더 안의 YouTube 폴더에 저장됩니다. 작업 화면의 "저장 위치 바꾸기"에서 다른 폴더를 고를 수 있습니다.</p></details>
+      <details><summary>받을 수 없는 영상이 있나요?</summary>
+        <p>재생목록 전체, 진행 중인 생방송, 비공개, 회원 전용, 연령 제한 영상은 받을 수 없습니다. 1080p보다 높은 화질은 재생할 때 VLC 같은 플레이어가 필요할 수 있습니다.</p></details>
+      <details><summary>업데이트는 어떻게 하나요?</summary>
+        <p>다운로드 도구는 앱이 스스로 최신으로 바꿉니다. 앱 자체의 새 버전은 이 페이지에서 다시 받아 바꾸면 됩니다.</p></details>
+      <details><summary>앱은 어떻게 끄고 지우나요?</summary>
+        <p>작업 화면 오른쪽 위의 "앱 끄기"를 누르면 꺼집니다. 창만 닫으면 앱은 계속 켜져 있습니다. 지우는 방법은 <a href="https://github.com/WBmaker2/youtube-downloader#지우기">안내 문서</a>에 있습니다.</p></details>
+    </section>
+  </main>
+</div>
+
+<main id="app" hidden>
+  <header class="top">
+    <h1 id="app-title">유튜브 영상 받기</h1>
+    <button type="button" class="quiet" id="quit">앱 끄기</button>
+  </header>
+  <p id="closed" class="closed"></p>
   <form id="find">
-    <h1><label for="url">유튜브 영상 받기</label></h1>
+    <label for="url" class="sr">유튜브 영상 주소</label>
     <div class="address" id="address">
-      <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="영상 주소를 붙여넣으세요. 여러 개도 됩니다" aria-describedby="find-error" autofocus>
+      <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="영상 주소를 붙여넣으세요. 여러 개도 됩니다" aria-describedby="find-error">
       <button type="submit">불러오기</button>
     </div>
     <p id="find-error" class="error" role="alert"></p>
   </form>
-
-  <p id="closed" class="closed"></p>
-
-  <section id="setup" aria-labelledby="setup-title" hidden>
-    <p class="lead" id="lead">영상은 내 컴퓨터에 설치한 앱이 받고, 이 화면은 그 앱을 조작합니다. 설치는 처음 한 번만 하면 됩니다.</p>
-    <div id="computer">
-      <h2 id="setup-title">앱을 켰다면 연결하세요</h2>
-      <button type="button" id="connect">앱에 연결</button>
-      <p id="connect-error" class="error" role="alert"></p>
-      <p class="note">브라우저가 이 기기의 앱이나 로컬 네트워크에 접근해도 되는지 물으면 허용해 주세요. Safari처럼 연결되지 않는 브라우저에서는 앱이 켜질 때 함께 열리는 <a href="http://127.0.0.1:8765">127.0.0.1:8765</a> 화면을 쓰세요.</p>
-      <h2>처음이라면 앱을 받으세요</h2>
-      <div id="downloads">
-        <section data-os="mac">
-          <h3>Mac</h3>
-          <p><a class="button" href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-mac-apple-silicon.dmg">Apple Silicon용 받기</a>
-            <a class="button" href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-mac-intel.dmg">Intel용 받기</a></p>
-          <p class="note">애플 메뉴의 "이 Mac에 관하여"에서 칩이 M1, M2처럼 M으로 시작하면 Apple Silicon입니다.</p>
-          <ol>
-            <li>받은 파일을 열고 YoutubeDownloader를 응용 프로그램 폴더로 끌어 놓습니다.</li>
-            <li>응용 프로그램 폴더에서 더블클릭합니다. 처음에는 Apple이 확인하지 않은 앱이라는 경고가 나오니 완료를 누릅니다.</li>
-            <li>시스템 설정의 개인정보 보호 및 보안에서 아래쪽의 "그래도 열기"를 누릅니다. 다음부터는 바로 켜집니다.</li>
-          </ol>
-        </section>
-        <section data-os="windows">
-          <h3>Windows</h3>
-          <p><a class="button" href="https://github.com/WBmaker2/youtube-downloader/releases/latest/download/YoutubeDownloader-windows.exe">Windows용 받기</a></p>
-          <ol>
-            <li>받은 파일을 더블클릭합니다. 설치 과정 없이 바로 켜지며, 켤 때마다 몇 초 걸립니다.</li>
-            <li>"Windows의 PC 보호" 창이 나오면 추가 정보를 누르고 실행을 누릅니다.</li>
-          </ol>
-        </section>
-      </div>
-      <p class="note">경고는 유료 개발자 인증서로 서명하지 않은 앱이라서 나옵니다. <a href="https://github.com/WBmaker2/youtube-downloader">코드</a>와 <a href="https://github.com/WBmaker2/youtube-downloader/releases/latest">파일의 SHA-256 값</a>은 공개되어 있습니다.</p>
-    </div>
-  </section>
 
   <section id="video" aria-labelledby="video-title" hidden>
     <img id="video-thumb" class="thumb" alt="">
@@ -88,8 +162,8 @@
   </section>
 </main>
 <footer>
-  <p>직접 올린 영상이나 저작권자가 허락한 영상만 받아 주세요.</p>
-  <p><a href="licenses.txt">포함된 도구의 라이선스</a> <button type="button" class="quiet" id="quit" hidden>앱 끄기</button></p>
+  <p>직접 올린 영상이나 저작권자가 허락한 영상만 받아 주세요. 유튜브 약관은 허용되지 않은 다운로드를 제한합니다.</p>
+  <p><a href="licenses.txt">포함된 도구의 라이선스</a> <a href="https://github.com/WBmaker2/youtube-downloader">코드</a> <a href="https://github.com/WBmaker2/youtube-downloader/releases/latest">파일의 SHA-256 값</a></p>
 </footer>
 <p id="live" class="sr" role="status"></p>
 <script src="app.js"></script>

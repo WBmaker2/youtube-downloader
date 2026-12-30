@@ -4,7 +4,7 @@
   "lang": "ko",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#e6ecf5",
-  "theme_color": "#2346c7",
+  "background_color": "#f3f4f6",
+  "theme_color": "#00214c",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

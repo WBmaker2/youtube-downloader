@@ -27,7 +27,7 @@ async function api(path, body) {
       ...NETWORK, method: "POST", headers: { "Content-Type": "application/json", "X-App": "youtube-downloader" }, body: JSON.stringify(body),
     });
   } catch {
-    throw Object.assign(new Error(REMOTE ? "앱에 연결하지 못했습니다. 앱이 켜져 있는지, 브라우저에서 접근을 허용했는지 확인해 주세요."
+    throw Object.assign(new Error(REMOTE ? "앱에 연결하지 못했습니다. 앱이 켜져 있는지, 브라우저에서 접근을 허용했는지 확인해 주세요. Safari에서는 127.0.0.1:8765를 직접 열어 주세요."
       : "앱이 꺼져 있습니다. 앱을 다시 켜 주세요."), { offline: true });
   }
   const data = await response.json();
@@ -268,21 +268,20 @@ for (const [id, path] of [["folder-open", "folder/open"], ["folder-choose", "fol
 
 function showConnected(connected) {
   $("setup").hidden = connected;
-  $("address").hidden = $("jobs").hidden = $("quit").hidden = !connected;
+  $("app").hidden = !connected;
 }
 async function connect() {
   $("connect-error").textContent = "";
   $("connect").disabled = true;
   try {
     const state = await api("state");
-    if (state.version !== VERSION) throw new Error("설치된 앱과 이 화면의 버전이 다릅니다. 앱을 끄고 아래에서 새 버전을 받아 주세요.");
+    if (state.version !== VERSION) throw new Error("설치된 앱과 이 화면의 버전이 다릅니다. 앱을 끄고 새 버전을 받아 주세요.");
     memory.set("connected", "1");
     showConnected(true);
     $("url").focus();
     poll();
   } catch (error) {
     $("connect-error").textContent = error.message;
-    $("connect").textContent = "다시 연결";
   } finally {
     $("connect").disabled = false;
   }
@@ -303,23 +302,69 @@ $("quit").addEventListener("click", async () => {
 });
 
 /** 접속한 컴퓨터에 맞는 파일을 먼저 보여 준다. 휴대폰에서는 받을 수 없다고 알린다. */
-function showDownloads() {
+async function showDownloads() {
   const agent = navigator.userAgent;
   const tablet = /Macintosh/.test(agent) && navigator.maxTouchPoints > 1;  // iPad는 Mac이라고 답한다.
   if (tablet || /Android|iPhone|iPad|iPod/.test(agent)) {
     $("computer").hidden = true;
-    $("lead").textContent = "휴대폰과 태블릿에서는 쓸 수 없습니다. Mac이나 Windows 컴퓨터에서 이 주소를 열어 주세요.";
-  } else if (/Windows/.test(agent)) {
-    $("downloads").prepend($("downloads").querySelector("[data-os=windows]"));
+    $("phone").hidden = false;
+    $("lead").textContent = "Mac이나 Windows 컴퓨터에서 쓰는 앱입니다. 컴퓨터에서 이 주소를 열어 주세요.";
+    return;
   }
+  const [arm, intel, windows] = document.querySelectorAll("[data-os] .steps a");
+  let first = arm;
+  if (/Windows/.test(agent)) {
+    first = windows;
+    document.querySelector("[name=os][value=windows]").checked = true;
+    showSteps();
+  } else {
+    try {
+      if ((await navigator.userAgentData.getHighEntropyValues(["architecture"])).architecture === "x86") first = intel;
+    } catch { /* 칩을 알려 주지 않는 브라우저에서는 Apple Silicon을 먼저 보여 준다. */ }
+  }
+  $("get").textContent = first.textContent;
+  $("get").href = first.href;
+  $("others").replaceChildren(...[arm, intel, windows].filter((link) => link !== first).map((link) => link.cloneNode(true)));
+}
+function showSteps() {
+  const os = document.querySelector("[name=os]:checked").value;
+  for (const part of document.querySelectorAll("[data-os]")) part.hidden = part.dataset.os !== os;
+}
+document.querySelector(".switch").addEventListener("change", showSteps);
+
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(location.href.split("#")[0]);
+    $("copy").textContent = "주소를 복사했습니다";
+  } catch { $("copy").textContent = location.host + location.pathname; }
+});
+
+/** 첫 화면의 컬러바. 처음에 한 번 채워지고, 그 뒤로는 끌어서 움직인다. */
+function showBars() {
+  const scrub = $("scrub");
+  const paint = (percent) => {
+    document.querySelector(".hero").style.setProperty("--done", `${percent}%`);
+  };
+  let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  scrub.addEventListener("input", () => { playing = false; paint(Number(scrub.value)); });
+  if (!playing) return;
+  const end = Number(scrub.value), begin = performance.now();
+  const step = (now) => {
+    if (!playing) return;
+    const t = Math.min(1, Math.max(0, now - begin) / 2200);
+    paint(end * t);
+    if (t < 1) requestAnimationFrame(step); else playing = false;
+  };
+  requestAnimationFrame(step);
 }
 
 if (REMOTE) {
   showDownloads();
-  showConnected(false);
+  showBars();
   // 처음 온 사람에게 권한 창이 갑자기 뜨지 않도록, 한 번 연결한 뒤에만 자동으로 연결한다.
   if (memory.get("connected")) connect();
 } else {
-  $("quit").hidden = false;
+  showConnected(true);
+  $("url").focus();
   poll();
 }

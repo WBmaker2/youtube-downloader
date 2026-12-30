@@ -27,9 +27,9 @@ ENGINE = CONFIG.with_name("engine")
 DENO = CONFIG.with_name("deno")
 DEFAULT_FOLDER = Path.home() / "Downloads" / "YouTube"
 SITE = "https://wbmaker2.github.io"  # 다른 사이트 중 이곳의 화면만 앱에 연결할 수 있다.
-RELEASE = "1.0.0"
+RELEASE = "1.1.0"
 API_VERSION = 3  # 화면과 앱이 주고받는 내용이 바뀌면 static/app.js의 VERSION과 함께 올린다.
-FILES = {"/licenses.txt": "licenses.txt", "/manifest.webmanifest": "manifest.webmanifest", "/icon.svg": "icon.svg", "/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/SUIT-Variable.woff2": "SUIT-Variable.woff2"}
+FILES = {"/licenses.txt": "licenses.txt", "/manifest.webmanifest": "manifest.webmanifest", "/icon.svg": "icon.svg", "/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/SUIT-Variable.woff2": "SUIT-Variable.woff2", "/example.svg": "example.svg"}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
        "img-src 'self' https://i.ytimg.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
