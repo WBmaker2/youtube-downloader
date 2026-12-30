@@ -92,6 +92,7 @@ def main():
             process.wait(30)
             wait(lambda: "앱을 껐습니다" in log.read_text("utf-8"), 20)
             report["quit"] = "ok"
+            report["app_folder"] = sorted(p.name for p in log.parent.iterdir())
         finally:
             print(json.dumps(report, ensure_ascii=False, indent=1))
             print("--- app.log\n" + (log.read_text("utf-8", "replace")[-4000:] if log.exists() else "(없음)"))

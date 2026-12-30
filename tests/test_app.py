@@ -118,10 +118,16 @@ def test_cancel_duplicate_and_cleanup(tmp_path):
     job = dl.start(ID, "360")
     with pytest.raises(UserError):
         dl.start(ID, "360")
+    for _ in range(100):
+        if dl.list()[0]["status"] == "downloading":
+            break
+        time.sleep(.02)
     dl.cancel(job["id"])
+    assert dl.list()[0]["status"] == "downloading" and dl.list()[0]["cancelling"]
     dl.hold.set()
     assert wait(dl, job["id"])["status"] == "cancelled"
     dl.stop()
+    assert not dl.list()[0]["cancelling"]
     assert list(tmp_path.iterdir()) == []
 
 

@@ -244,7 +244,7 @@ class Downloader:
             job = {"id": uuid.uuid4().hex, "video": video_id, "key": key, "title": video["title"],
                    "thumbnail": video["thumbnail"], "label": option["label"], "status": "queued",
                    "percent": 0.0, "speed": 0, "eta": None, "error": "", "file": "", "size": 0,
-                   "subtitle": subtitle, "note": "", "_language": video["subtitle"] if subtitle else "",
+                   "cancelling": False, "subtitle": subtitle, "note": "", "_language": video["subtitle"] if subtitle else "",
                    "_option": option, "_cancel": threading.Event(), "_path": None, "_folder": self.folder}
             self.jobs[job["id"]] = job
         self.pool.submit(self._run, job)
@@ -254,8 +254,9 @@ class Downloader:
         with self.lock:
             job = self._job(job_id)
             job["_cancel"].set()
+            job["cancelling"] = job["status"] in ACTIVE  # 받던 조각이 끝나야 멈추므로 몇 초 걸릴 수 있다.
             if job["status"] == "queued":
-                job["status"] = "cancelled"
+                job.update(status="cancelled", cancelling=False)
                 self._save()
 
     def remove(self, job_id: str) -> None:
@@ -343,6 +344,7 @@ class Downloader:
         finally:
             shutil.rmtree(temp, ignore_errors=True)
             with self.lock:
+                job["cancelling"] = False
                 self._save()
 
     def fetch(self, job: dict, temp: Path) -> None:

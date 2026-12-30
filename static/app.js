@@ -168,6 +168,7 @@ $("save").addEventListener("submit", async (event) => {
 });
 
 function statusText(job) {
+  if (job.cancelling) return `${job.label}, 취소하는 중`;
   switch (job.status) {
     case "queued": return `${job.label}, 차례를 기다리는 중`;
     case "downloading": {
@@ -227,11 +228,12 @@ function render(state) {
     entry.film.classList.toggle("off", ["queued", "cancelled", "error"].includes(job.status));
     entry.status.textContent = statusText(job);
     entry.status.classList.toggle("error", job.status === "error");
-    if (entry.state === job.status) return;
+    const now = job.cancelling ? "cancelling" : job.status;
+    if (entry.state === now) return;
     if (entry.state && !ACTIVE.includes(job.status)) $("live").textContent = `${job.title}: ${statusText(job)}`;
-    entry.state = job.status;
+    entry.state = now;
     const buttons = [];
-    if (ACTIVE.includes(job.status)) buttons.push(action("취소", job, () => api(`jobs/${job.id}/cancel`, {})));
+    if (ACTIVE.includes(now)) buttons.push(action("취소", job, () => api(`jobs/${job.id}/cancel`, {})));
     if (job.status === "done") buttons.push(action("파일 보기", job, () => api(`jobs/${job.id}/reveal`, {})));
     if (["error", "cancelled"].includes(job.status)) buttons.push(action("다시 받기", job, async () => {
       await api("info", { url: `https://youtu.be/${job.video}` });  // 앱을 다시 켠 뒤에도 받을 수 있게 정보를 새로 읽는다.

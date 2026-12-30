@@ -24,6 +24,7 @@ CONFIG = Path.home() / ".youtube-downloader" / "config.json"
 HISTORY = CONFIG.with_name("history.json")
 LOG = CONFIG.with_name("app.log")
 ENGINE = CONFIG.with_name("engine")
+DENO = CONFIG.with_name("deno")
 DEFAULT_FOLDER = Path.home() / "Downloads" / "YouTube"
 SITE = "https://wbmaker2.github.io"  # 다른 사이트 중 이곳의 화면만 앱에 연결할 수 있다.
 RELEASE = "1.0.0"
@@ -238,6 +239,7 @@ def main() -> None:
         sys.stdout = sys.stderr = LogFile(LOG)
     args = parser.parse_args()
     url = f"http://127.0.0.1:{args.port}"
+    os.environ["DENO_DIR"] = str(DENO)  # 이 앱이 실행하는 deno의 캐시를 앱 폴더에 모은다.
     if args.self_test:
         self_test(args.self_test.resolve(), Engine(args.self_test.resolve() / "engine"))
         return

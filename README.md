@@ -39,6 +39,15 @@ Python이나 다른 도구를 따로 설치할 필요가 없습니다. 파일은
 - 앱은 이 컴퓨터에서만 접속할 수 있고, 다른 웹사이트 중에는 `https://wbmaker2.github.io`의 요청만 받습니다. 저장소를 복제해 다른 주소에 배포하려면 `app.py`의 `SITE`를 바꾸세요.
 - 직접 올린 영상이나 저작권자가 허락한 영상만 받아 주세요. 유튜브 약관은 허용되지 않은 다운로드를 제한합니다.
 
+## 지우기
+
+앱을 끄고 아래 두 가지를 지우면 됩니다. 받은 영상은 저장 폴더에 그대로 남습니다.
+
+1. 앱 파일: Mac은 응용 프로그램 폴더의 `YoutubeDownloader`, Windows는 받은 `YoutubeDownloader-windows.exe`
+2. 설정, 기록, 업데이트, 캐시가 있는 폴더: Mac은 `~/.youtube-downloader`, Windows는 `%USERPROFILE%\.youtube-downloader`
+
+v1.0.0 전에 소스에서 켠 적이 있으면 deno 캐시가 Mac은 `~/Library/Caches/deno`, Windows는 `%LOCALAPPDATA%\deno`에 남아 있을 수 있습니다. 다른 프로그램도 쓰는 폴더이니 deno를 쓰는 프로그램이 없을 때만 지우세요.
+
 ## 구성
 
 | 파일 | 역할 |
