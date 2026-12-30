@@ -89,7 +89,8 @@ class Handler(BaseHTTPRequestHandler):
     def state(self) -> dict:
         return {"app": "youtube-downloader", "version": API_VERSION, "release": RELEASE,
                 "engine": self.dl.engine.version, "folder": str(self.dl.folder),
-                "canChoose": MAC or WINDOWS, "jobs": self.dl.list()}
+                "canChoose": MAC or WINDOWS, "page": time.monotonic() - self.server.page_seen < 10,
+                "jobs": self.dl.list()}
 
     def do_OPTIONS(self) -> None:
         """웹 화면이 요청을 보내기 전에 브라우저가 허용 여부를 묻는 단계."""
@@ -107,6 +108,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = self.path.split("?")[0]
         if path == "/api/state":
+            if any(self.headers.get(name) for name in ("Origin", "Referer", "Sec-Fetch-Mode")):
+                self.server.page_seen = time.monotonic()  # 브라우저에 열린 화면이 물었다.
             self.json(self.state())
         elif path in FILES:
             file = STATIC / FILES[path]
@@ -175,6 +178,7 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     # Windows에서는 이 값이 켜져 있으면 다른 프로그램이 쓰는 포트도 함께 열려 버린다.
     allow_reuse_address = not WINDOWS
+    page_seen = float("-inf")
 
 
 def make_server(downloader: Downloader, port: int) -> Server:
@@ -216,6 +220,16 @@ def already_running(port: int) -> bool:
     return not wait_for(port, running=False, seconds=20)
 
 
+def page_is_waiting(port: int, seconds: float = 1.5) -> bool:
+    """꺼짐 안내를 띄운 채 다시 연결되기를 기다리던 화면이 있는지. 있으면 새 화면을 열 필요가 없다."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if (ask(port, "state") or {}).get("page"):
+            return True
+        time.sleep(.1)
+    return False
+
+
 def start_in_background(args: argparse.Namespace, url: str) -> None:
     """Mac 앱은 서버를 따로 켜 두고 끝낸다. 그래야 다시 더블클릭했을 때 화면을 또 열 수 있다."""
     command = [sys.executable, "--server", "--no-browser", "--port", str(args.port)]
@@ -226,7 +240,10 @@ def start_in_background(args: argparse.Namespace, url: str) -> None:
     if not wait_for(args.port, running=True, seconds=60):
         alert(f"앱을 켜지 못했습니다. 컴퓨터를 다시 시작한 뒤에도 같으면 이 파일의 내용을 알려 주세요: {LOG}")
     elif not args.no_browser:
-        open_browser(url)
+        if page_is_waiting(args.port):
+            print("이미 열려 있던 화면에 다시 연결되어 새 화면을 열지 않습니다.", flush=True)
+        else:
+            open_browser(url)
 
 
 def read_arguments(arguments: list[str]) -> argparse.Namespace:

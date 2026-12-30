@@ -83,8 +83,7 @@ a = Analysis([str(ROOT / "app.py")], pathex=[str(ROOT)], datas=datas, binaries=b
 pyz = PYZ(a.pure)
 icon = str(ROOT / "packaging/icon.png")
 if MAC:
-    exe = EXE(pyz, a.scripts, exclude_binaries=True, name=NAME, console=False, upx=False, icon=icon,
-              argv_emulation=True)  # 전용 주소로 켜졌을 때 그 주소를 인자로 받는다.
+    exe = EXE(pyz, a.scripts, exclude_binaries=True, name=NAME, console=False, upx=False, icon=icon)
     files = COLLECT(exe, a.binaries, a.datas, name=NAME, upx=False)
     BUNDLE(files, name=f"{NAME}.app", icon=icon, bundle_identifier="io.github.wbmaker2.youtube-downloader", version=RELEASE,
            info_plist={

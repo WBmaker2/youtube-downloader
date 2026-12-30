@@ -274,7 +274,7 @@ async function check() {
     if (linked && !down && misses < 2) return later(800);
     if (linked && !down) goDown("lost");
     if (launched && Date.now() - launched > 30_000) askToOpen();
-    return later(2000);
+    return later(launched ? 1000 : 2000);
   }
   if (mine === turn) goOnline(state);
 }

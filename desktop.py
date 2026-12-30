@@ -81,7 +81,7 @@ def open_path(path: Path, select: bool = False) -> None:
 
 
 def opened_by_link(arguments: list[str]) -> bool:
-    """전용 주소로 켜졌는지. Windows는 등록해 둔 옵션이 맨 앞에 오고, Mac은 주소가 인자로 온다."""
+    """전용 주소로 켜졌는지. Windows는 등록해 둔 옵션이 맨 앞에 온다. Mac은 주소를 인자로 주지 않아 알 수 없다."""
     return arguments[:1] == ["--from-link"] or any(a.lower().startswith(LINK + ":") for a in arguments)
 
 

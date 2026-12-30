@@ -495,6 +495,19 @@ def test_ordinary_arguments_still_work():
     assert (args.port, args.folder, args.no_browser) == (9999, Path("x"), False)
 
 
+def test_waiting_page_is_noticed(tmp_path):
+    server = app.make_server(Fake(tmp_path), 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_port
+    assert not app.page_is_waiting(port, .3)  # 앱끼리 묻는 것은 화면으로 치지 않는다.
+    conn = http.client.HTTPConnection("127.0.0.1", port)
+    conn.request("GET", "/api/state", headers={"Sec-Fetch-Mode": "cors"})
+    conn.getresponse().read()
+    assert app.page_is_waiting(port, .3)
+    server.shutdown()
+    server.server_close()
+
+
 def test_link_name_agrees_everywhere():
     root = Path(app.__file__).parent
     assert f'"{desktop.LINK}://open"' in (root / "static/app.js").read_text("utf-8")

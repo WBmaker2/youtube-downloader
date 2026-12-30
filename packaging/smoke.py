@@ -83,7 +83,7 @@ def link(program, env):
         started = time.monotonic()
         now = wait(state, 90)
         result.setdefault("seconds", []).append(round(time.monotonic() - started, 1))
-        assert "evil" not in now["folder"], now
+        assert "evil" not in now["folder"] and result["seconds"][-1] < 30, (now, result)
         call("/api/quit", {})
         wait(lambda: state() is None, 20)
         time.sleep(3)
@@ -114,6 +114,7 @@ def main():
             process = subprocess.Popen([program, *options], env=env)
             now = wait(state, 90)
             report["start_seconds"] = round(time.monotonic() - started, 1)
+            assert report["start_seconds"] < 30, report  # 화면은 앱이 켜지기를 30초까지 기다린다.
             report["engine"] = now["engine"]
             assert now["canChoose"]
             for path in ("/", "/app.js", "/style.css", "/SUIT-Variable.woff2", "/icon.svg"):
