@@ -77,6 +77,14 @@ def link(program, env):
         subprocess.run(["ditto", program.split("/Contents/")[0], str(installed)], check=True)
         subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
                         "-f", str(installed)], check=True)
+        # 새로 복사한 앱은 처음 켤 때 macOS가 검사하느라 오래 걸릴 수 있다. 사용자도 처음에는 직접 켠다.
+        started = time.monotonic()
+        subprocess.run(["open", str(installed), "--args", "--no-browser"], check=True)
+        wait(state, 120)
+        result["first_seconds"] = round(time.monotonic() - started, 1)
+        call("/api/quit", {})
+        wait(lambda: state() is None, 20)
+        time.sleep(3)
         launch = lambda url: subprocess.run(["open", url], check=True)
     for url in ("youtube-downloader://open", 'youtube-downloader://open" --port 9999 --folder evil'):
         launch(url if WINDOWS else url.replace('"', "%22").replace(" ", "%20"))
