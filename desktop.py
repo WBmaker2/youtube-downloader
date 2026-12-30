@@ -1,6 +1,7 @@
 """운영체제마다 다른 일: 폴더 선택, 파일 보기, 알림 창, 로그, 묶인 도구 찾기, 자체 점검."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -15,15 +16,20 @@ MAC, WINDOWS = sys.platform == "darwin", os.name == "nt"
 NO_WINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
 TITLE = "유튜브 영상 받기"
 PROMPT = "영상을 저장할 폴더를 선택하세요"
-# 다른 창 뒤에 숨지 않도록 맨 앞에 뜨는 빈 창을 부모로 둔다.
+# 브라우저 뒤에 숨지 않도록, 보이지 않는 맨 앞 창을 실제로 띄우고 그 창을 부모로 둔다.
 WINDOWS_FOLDER_SCRIPT = f"""
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
-$owner = New-Object System.Windows.Forms.Form -Property @{{ TopMost = $true }}
+$owner = New-Object System.Windows.Forms.Form -Property @{{
+    TopMost = $true; ShowInTaskbar = $false; Opacity = 0; FormBorderStyle = 'None'; StartPosition = 'CenterScreen'; Width = 1; Height = 1
+}}
+$owner.Show()
+$owner.Activate()
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
 $dialog.Description = '{PROMPT}'
 $dialog.ShowNewFolderButton = $true
 if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ [Console]::Write($dialog.SelectedPath) }}
+$owner.Close()
 """
 
 
@@ -46,7 +52,9 @@ def find_ffmpeg() -> str | None:
 def choose_folder() -> Path | None:
     """폴더 선택 창을 띄운다. 취소하면 None."""
     if WINDOWS:
-        command = ["powershell", "-NoProfile", "-STA", "-Command", WINDOWS_FOLDER_SCRIPT]
+        # 한글이 코드 페이지에 따라 깨지지 않도록 UTF-16으로 묶어 넘긴다.
+        script = base64.b64encode(WINDOWS_FOLDER_SCRIPT.encode("utf-16-le")).decode()
+        command = ["powershell", "-NoProfile", "-STA", "-EncodedCommand", script]
     else:
         command = ["osascript", "-e", f'tell application "System Events"\nactivate\n'
                                       f'POSIX path of (choose folder with prompt "{PROMPT}")\nend tell']

@@ -388,6 +388,54 @@ def test_windows_folder_script(monkeypatch, tmp_path):
     assert desktop.choose_folder() == Path("C:\\영상 폴더")
 
 
+@pytest.mark.skipif(not desktop.WINDOWS, reason="Windows에서만")
+def test_windows_folder_dialog_is_on_top():
+    """진짜 선택 창을 띄워, 맨 앞에 뜨고 한글 안내가 보이는지 확인한 뒤 닫는다."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [callback, wintypes.LPARAM]
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, callback, wintypes.LPARAM]
+    user32.GetWindowTextW.argtypes = user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+
+    def text(window, read):
+        buffer = ctypes.create_unicode_buffer(500)
+        read(window, buffer, 500)
+        return buffer.value
+
+    def children(window):
+        found = []
+        user32.EnumChildWindows(window, callback(lambda child, _: found.append(text(child, user32.GetWindowTextW)) or True), 0)
+        return found
+
+    def dialogs():
+        found = []
+
+        def check(window, _):
+            if user32.IsWindowVisible(window) and text(window, user32.GetClassNameW) == "#32770" and desktop.PROMPT in children(window):
+                found.append(window)
+            return True
+        user32.EnumWindows(callback(check), 0)
+        return found
+
+    result = []
+    thread = threading.Thread(target=lambda: result.append(desktop.choose_folder()), daemon=True)
+    thread.start()
+    deadline = time.time() + 40
+    while not (windows := dialogs()) and thread.is_alive() and time.time() < deadline:
+        time.sleep(.2)
+    assert windows, result
+    on_top = user32.GetWindowLongW(windows[0], -20) & 0x8  # GWL_EXSTYLE, WS_EX_TOPMOST
+    user32.PostMessageW(windows[0], 0x10, 0, 0)  # WM_CLOSE
+    thread.join(20)
+    assert on_top
+    assert result == [None]
+
+
 def test_long_titles_fit_windows_paths():
     tail = " [1080p].f137.mp4.part-Frag123.part"
     for folder in ("C:\\Users\\hong\\Downloads\\YouTube", "D:\\" + "a" * 120):
