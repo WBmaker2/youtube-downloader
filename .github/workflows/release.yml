@@ -44,14 +44,14 @@ jobs:
             sleep 5
           done
           hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mounted" "$FILE"
-          python packaging/smoke.py "$RUNNER_TEMP/mounted/YoutubeDownloader.app/Contents/MacOS/YoutubeDownloader" --youtube
+          python packaging/smoke.py "$RUNNER_TEMP/mounted/YoutubeDownloader.app/Contents/MacOS/YoutubeDownloader" --youtube --link
       - name: Windows 파일 확인
         if: runner.os == 'Windows'
         env:
           FILE: ${{ matrix.file }}
         run: |
           mv dist/YoutubeDownloader.exe "$FILE"
-          python packaging/smoke.py "$FILE" --youtube
+          python packaging/smoke.py "$FILE" --youtube --link
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.file }}

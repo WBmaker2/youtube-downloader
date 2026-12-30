@@ -83,11 +83,13 @@ a = Analysis([str(ROOT / "app.py")], pathex=[str(ROOT)], datas=datas, binaries=b
 pyz = PYZ(a.pure)
 icon = str(ROOT / "packaging/icon.png")
 if MAC:
-    exe = EXE(pyz, a.scripts, exclude_binaries=True, name=NAME, console=False, upx=False, icon=icon)
+    exe = EXE(pyz, a.scripts, exclude_binaries=True, name=NAME, console=False, upx=False, icon=icon,
+              argv_emulation=True)  # 전용 주소로 켜졌을 때 그 주소를 인자로 받는다.
     files = COLLECT(exe, a.binaries, a.datas, name=NAME, upx=False)
     BUNDLE(files, name=f"{NAME}.app", icon=icon, bundle_identifier="io.github.wbmaker2.youtube-downloader", version=RELEASE,
            info_plist={
                "CFBundleDisplayName": NAME, "LSUIElement": True, "LSMinimumSystemVersion": "12.0",
+               "CFBundleURLTypes": [{"CFBundleURLName": "io.github.wbmaker2.youtube-downloader", "CFBundleURLSchemes": ["youtube-downloader"]}],
                "NSAppleEventsUsageDescription": "저장할 폴더를 고르는 창을 띄울 때 씁니다.",
                "NSDownloadsFolderUsageDescription": "받은 영상을 다운로드 폴더에 저장할 때 씁니다.",
                "NSDesktopFolderUsageDescription": "받은 영상을 고른 폴더에 저장할 때 씁니다.",

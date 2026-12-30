@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from desktop import (FROZEN, MAC, WINDOWS, LogFile, alert, choose_folder, find_ffmpeg, open_browser,
-                     open_path, self_test)
+                     open_path, opened_by_link, register_link, self_test)
 from downloader import ACTIVE, Downloader, UserError, friendly_error
 from engine import Engine
 
@@ -27,7 +27,8 @@ ENGINE = CONFIG.with_name("engine")
 DENO = CONFIG.with_name("deno")
 DEFAULT_FOLDER = Path.home() / "Downloads" / "YouTube"
 SITE = "https://wbmaker2.github.io"  # 다른 사이트 중 이곳의 화면만 앱에 연결할 수 있다.
-RELEASE = "1.1.1"
+RELEASE = "1.2.0"
+PORT = 8765
 API_VERSION = 3  # 화면과 앱이 주고받는 내용이 바뀌면 static/app.js의 VERSION과 함께 올린다.
 FILES = {"/licenses.txt": "licenses.txt", "/manifest.webmanifest": "manifest.webmanifest", "/icon.svg": "icon.svg", "/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/SUIT-Variable.woff2": "SUIT-Variable.woff2", "/example.svg": "example.svg"}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
@@ -228,21 +229,29 @@ def start_in_background(args: argparse.Namespace, url: str) -> None:
         open_browser(url)
 
 
-def main() -> None:
+def read_arguments(arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="유튜브 다운로드 웹 앱")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--folder", type=Path, help="이번 실행에만 쓸 저장 폴더")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--server", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--self-test", type=Path, help=argparse.SUPPRESS)
+    # 전용 주소로 켜졌으면 아무 웹사이트나 보낼 수 있는 값이므로 함께 온 인자를 모두 버린다.
+    # 누른 화면이 스스로 다시 연결하므로 새 화면은 열지 않는다.
+    return parser.parse_args(["--no-browser"] if opened_by_link(arguments) else arguments)
+
+
+def main() -> None:
     if FROZEN:
         sys.stdout = sys.stderr = LogFile(LOG)
-    args = parser.parse_args()
+    args = read_arguments(sys.argv[1:])
     url = f"http://127.0.0.1:{args.port}"
     os.environ["DENO_DIR"] = str(DENO)  # 이 앱이 실행하는 deno의 캐시를 앱 폴더에 모은다.
     if args.self_test:
         self_test(args.self_test.resolve(), Engine(args.self_test.resolve() / "engine"))
         return
+    if FROZEN and not args.folder and args.port == PORT:
+        register_link()
     if already_running(args.port):
         print(f"앱이 이미 켜져 있습니다: {url}", flush=True)
         if not args.no_browser:

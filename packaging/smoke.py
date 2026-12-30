@@ -1,4 +1,6 @@
-"""빌드한 앱을 python, ffmpeg, deno가 없는 환경에서 켜 본다: python packaging/smoke.py <실행 파일> [--youtube]"""
+"""빌드한 앱을 python, ffmpeg, deno가 없는 환경에서 켜 본다: python packaging/smoke.py <실행 파일> [--youtube] [--link]
+
+--link는 전용 주소를 이 컴퓨터에 등록하고 앱을 기본 포트로 켠다. 빌드 러너에서만 쓴다."""
 import json
 import os
 import subprocess
@@ -53,6 +55,41 @@ def youtube():
         return f"실패: {error}"
 
 
+def link(program, env):
+    """전용 주소로 앱이 켜지고, 주소에 섞인 옵션은 무시하는지 본다."""
+    global BASE
+    BASE = "http://127.0.0.1:8765"
+    result = {}
+    if WINDOWS:
+        import winreg
+        process = subprocess.Popen([program, "--no-browser"], env=env)
+        wait(state, 90)
+        call("/api/quit", {})
+        process.wait(40)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\youtube-downloader") as key:
+            assert winreg.QueryValueEx(key, "URL Protocol")[0] == ""
+            result["command"] = winreg.QueryValue(key, r"shell\open\command")
+        assert result["command"] == f'"{program}" --from-link', result
+        launch = os.startfile
+    else:
+        # macOS는 임시 폴더에 있는 앱을 전용 주소의 후보로 삼지 않으므로 사용자처럼 옮겨 놓고 켠다.
+        installed = Path.home() / "Applications/YoutubeDownloader.app"
+        subprocess.run(["ditto", program.split("/Contents/")[0], str(installed)], check=True)
+        subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                        "-f", str(installed)], check=True)
+        launch = lambda url: subprocess.run(["open", url], check=True)
+    for url in ("youtube-downloader://open", 'youtube-downloader://open" --port 9999 --folder evil'):
+        launch(url if WINDOWS else url.replace('"', "%22").replace(" ", "%20"))
+        started = time.monotonic()
+        now = wait(state, 90)
+        result.setdefault("seconds", []).append(round(time.monotonic() - started, 1))
+        assert "evil" not in now["folder"], now
+        call("/api/quit", {})
+        wait(lambda: state() is None, 20)
+        time.sleep(3)
+    return result
+
+
 def main():
     program = str(Path(sys.argv[1]).resolve())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
@@ -92,6 +129,8 @@ def main():
             process.wait(30)
             wait(lambda: "앱을 껐습니다" in log.read_text("utf-8"), 20)
             report["quit"] = "ok"
+            if "--link" in sys.argv:
+                report["link"] = link(program, env)
             report["app_folder"] = sorted(p.name for p in log.parent.iterdir())
         finally:
             print(json.dumps(report, ensure_ascii=False, indent=1))

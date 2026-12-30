@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 MAC, WINDOWS = sys.platform == "darwin", os.name == "nt"
 NO_WINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
 TITLE = "유튜브 영상 받기"
+LINK = "youtube-downloader"  # 웹 화면의 버튼이 앱을 켤 때 여는 전용 주소. packaging/app.spec에도 있다.
 PROMPT = "영상을 저장할 폴더를 선택하세요"
 # 브라우저 뒤에 숨지 않도록, 보이지 않는 맨 앞 창을 실제로 띄우고 그 창을 부모로 둔다.
 WINDOWS_FOLDER_SCRIPT = f"""
@@ -77,6 +78,27 @@ def open_path(path: Path, select: bool = False) -> None:
             os.startfile(path)
     else:
         subprocess.Popen(["xdg-open", str(path.parent if select else path)])
+
+
+def opened_by_link(arguments: list[str]) -> bool:
+    """전용 주소로 켜졌는지. Windows는 등록해 둔 옵션이 맨 앞에 오고, Mac은 주소가 인자로 온다."""
+    return arguments[:1] == ["--from-link"] or any(a.lower().startswith(LINK + ":") for a in arguments)
+
+
+def register_link(program: str = sys.executable) -> None:
+    """Windows에 전용 주소를 등록한다. 앱을 옮겼으면 새 위치로 바뀐다. Mac은 앱의 Info.plist에 적혀 있다."""
+    if not WINDOWS:
+        return
+    import winreg
+    # 주소를 넘겨받는 %1을 일부러 넣지 않는다. 앱은 켜지기만 하고 주소의 내용은 쓰지 않는다.
+    values = [("", "", "URL:YoutubeDownloader"), ("", "URL Protocol", ""),
+              (r"\shell\open\command", "", f'"{program}" --from-link')]
+    try:
+        for path, name, value in values:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{LINK}{path}") as key:
+                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+    except OSError as error:
+        print(f"[전용 주소 등록 오류] {error}", flush=True)
 
 
 def open_browser(url: str) -> None:

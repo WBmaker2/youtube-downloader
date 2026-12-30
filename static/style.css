@@ -21,13 +21,12 @@ a { color: var(--act); text-underline-offset: .2em; }
 button, input { font: inherit; color: inherit; }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.875rem; padding: .5rem 1.375rem; border: 2px solid transparent; border-radius: .25rem; background: var(--act); color: var(--on-act); font-weight: 750; line-height: 1.3; text-decoration: none; white-space: nowrap; cursor: pointer; }
 button:hover, .button:hover { filter: brightness(1.12); }
-button:disabled { opacity: .6; cursor: progress; }
+button:disabled { opacity: .5; cursor: default; filter: none; }
 button.quiet { min-height: 2.75rem; padding: .25rem .5rem; background: none; color: var(--act); text-decoration: underline; text-underline-offset: .2em; }
 :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; box-shadow: 0 0 0 2px var(--navy); }
 h2:focus { outline: none; box-shadow: none; }
 .error { color: var(--bad); font-weight: 650; }
-.closed { font-size: 1.125rem; }
-.closed:empty, .error:empty, .note:empty { display: none; }
+.error:empty, .note:empty { display: none; }
 .note, #video-meta, .folder { color: var(--soft); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -48,7 +47,7 @@ h2:focus { outline: none; box-shadow: none; }
 .pitch .lead { max-width: 36rem; margin-top: 1.25rem; font-size: 1.1875rem; }
 .get { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
 .get .button, .get button { min-height: 3.5rem; padding-inline: 1.75rem; font-size: 1.1875rem; }
-.get .second { background: none; border-color: var(--ink); color: var(--ink); }
+.second { background: none; border-color: var(--ink); color: var(--ink); }
 .others { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .75rem; }
 .others:empty { display: none; }
 .hero .error { max-width: 40rem; margin-top: 1rem; }
@@ -90,6 +89,19 @@ summary { padding: 1rem 0; font-weight: 750; cursor: pointer; }
 details p { padding: 0 0 1.25rem; }
 
 /* 앱 화면 */
+#connect-launch { margin-top: 1rem; }
+.launch-status { max-width: 40rem; }
+.launch-status:empty, #notice:empty { display: none; }
+#connect-launch .launch-status { margin-top: .75rem; }
+/* 목록을 내려다보는 중에도 보이도록 화면 위에 붙어 있는다. */
+#down, #notice { position: sticky; top: .5rem; z-index: 1; }
+#down { margin-bottom: 1.25rem; padding: 1.25rem 1.5rem 1.5rem; background: var(--yellow); color: var(--navy); border-radius: .375rem; }
+#down a { color: inherit; font-weight: 750; }
+.choice { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+#down button { background: var(--navy); color: #fff; }
+#down .second { background: none; border-color: var(--navy); color: var(--navy); }
+#down :focus-visible { outline-color: var(--navy); box-shadow: none; }
+#notice { margin-bottom: 1rem; padding: .75rem 1.5rem; background: var(--yellow); color: var(--navy); border-radius: .375rem; font-weight: 750; }
 #app { max-width: 60rem; margin: 0 auto; padding: clamp(1.25rem, 4vw, 2.5rem) 1.25rem 3rem; }
 body:has(#app:not([hidden]))::before { content: ""; display: block; height: .875rem; background: linear-gradient(90deg, #c0c0c0 14.286%, #c0c000 0 28.571%, #00c0c0 0 42.857%, #00c000 0 57.143%, #c000c0 0 71.429%, #c00000 0 85.714%, #0000c0 0); }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1.25rem; }

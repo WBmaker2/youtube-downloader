@@ -459,3 +459,59 @@ def test_start_command_repairs_interrupted_install(tmp_path):
     done = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
     assert done.stdout.strip().endswith("started"), done.stdout + done.stderr
     assert not (venv / "leftover").exists() and (tmp_path / "other").exists()
+
+
+def test_interrupted_download_can_be_retried(tmp_path):
+    history, folder = tmp_path / "history.json", tmp_path / "영상"
+    dl = Fake(folder, history=history)
+    dl.lookup("https://youtu.be/dQw4w9WgXcQ")
+    dl.pool.submit = lambda *args: None  # 받기 시작한 채로 앱이 갑자기 꺼진 상태
+    job = dl.start("dQw4w9WgXcQ", "360", subtitle=True)
+    again = Fake(folder, history=history)
+    [left] = again.list()
+    assert (left["id"], left["status"], left["error"]) == (job["id"], "error", "앱이 꺼져 중단됨")
+    assert (left["video"], left["key"], left["subtitle"]) == ("dQw4w9WgXcQ", "360", True)
+    with pytest.raises(UserError, match="^영상 정보를 다시 불러온 뒤"):  # static/app.js가 이 말로 알아본다.
+        again.start("dQw4w9WgXcQ", "360")
+    assert "영상 정보를 다시 불러온 뒤" in (app.STATIC / "app.js").read_text("utf-8")
+    again.remove(left["id"])
+    assert Fake(folder, history=history).list() == []
+
+
+@pytest.mark.parametrize("arguments", [
+    ["--from-link"],
+    ["--from-link", "youtube-downloader://open"],
+    ["--from-link", "youtube-downloader://open", "--port", "9999", "--folder", "evil", "--self-test", "evil"],
+    ["youtube-downloader://open?folder=/evil&port=1"],
+    ["--port", "9999", "YouTube-Downloader:x", "--folder", "evil"],
+])
+def test_link_can_only_open_the_app(arguments):
+    args = app.read_arguments(arguments)
+    assert (args.port, args.folder, args.self_test, args.server, args.no_browser) == (app.PORT, None, None, False, True)
+
+
+def test_ordinary_arguments_still_work():
+    args = app.read_arguments(["--port", "9999", "--folder", "x"])
+    assert (args.port, args.folder, args.no_browser) == (9999, Path("x"), False)
+
+
+def test_link_name_agrees_everywhere():
+    root = Path(app.__file__).parent
+    assert f'"{desktop.LINK}://open"' in (root / "static/app.js").read_text("utf-8")
+    assert f'"CFBundleURLSchemes": ["{desktop.LINK}"]' in (root / "packaging/app.spec").read_text("utf-8")
+
+
+@pytest.mark.skipif(not desktop.WINDOWS, reason="Windows에서만")
+def test_windows_link_registration(monkeypatch):
+    import winreg
+    monkeypatch.setattr(desktop, "LINK", "youtube-downloader-test")
+    base = r"Software\Classes\youtube-downloader-test"
+    try:
+        for program in ("C:\\옛 폴더\\a.exe", "C:\\새 폴더\\a.exe"):
+            desktop.register_link(program)
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, base) as key:
+                assert winreg.QueryValueEx(key, "URL Protocol")[0] == ""
+                assert winreg.QueryValue(key, r"shell\open\command") == f'"{program}" --from-link'
+    finally:
+        for path in (r"\shell\open\command", r"\shell\open", r"\shell", ""):
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, base + path)

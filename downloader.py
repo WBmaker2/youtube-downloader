@@ -179,22 +179,23 @@ class Downloader:
         self._load()
 
     def _load(self) -> None:
-        """지난번에 끝난 항목을 다시 보여 준다. 기록이 깨졌으면 빈 목록으로 시작한다."""
+        """지난번 항목을 다시 보여 준다. 받다가 앱이 꺼진 것은 다시 받을 수 있게 남긴다. 기록이 깨졌으면 빈 목록으로 시작한다."""
         try:
             for item in json.loads(self.history.read_text("utf-8")) if self.history else []:
                 path = item.pop("path")
-                if item["status"] not in ACTIVE:
-                    self.jobs[item["id"]] = {**item, "_path": Path(path) if path else None,
-                                             "_cancel": threading.Event()}
+                if item["status"] in ACTIVE:
+                    item.update(status="error", error="앱이 꺼져 중단됨", cancelling=False, speed=0, eta=None)
+                self.jobs[item["id"]] = {**item, "_path": Path(path) if path else None,
+                                         "_cancel": threading.Event()}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.jobs = {}
 
     def _save(self) -> None:
-        """끝난 항목을 파일에 남긴다. self.lock을 잡은 상태에서 부른다."""
+        """목록을 파일에 남긴다. self.lock을 잡은 상태에서 부른다."""
         if not self.history:
             return
         items = [{**self.public(j), "path": str(j["_path"] or "")}
-                 for j in self.jobs.values() if j["status"] not in ACTIVE][-HISTORY_LIMIT:]
+                 for j in self.jobs.values()][-HISTORY_LIMIT:]
         try:
             self.history.parent.mkdir(parents=True, exist_ok=True)
             temp = self.history.with_suffix(".tmp")
@@ -247,6 +248,7 @@ class Downloader:
                    "cancelling": False, "subtitle": subtitle, "note": "", "_language": video["subtitle"] if subtitle else "",
                    "_option": option, "_cancel": threading.Event(), "_path": None, "_folder": self.folder}
             self.jobs[job["id"]] = job
+            self._save()
         self.pool.submit(self._run, job)
         return self.public(job)
 
