@@ -1,0 +1,219 @@
+"""내 컴퓨터에서만 열리는 유튜브 다운로드 웹 앱."""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import subprocess
+import sys
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from downloader import Downloader, UserError, friendly_error
+
+STATIC = Path(__file__).resolve().parent / "static"
+CONFIG = Path.home() / ".youtube-downloader" / "config.json"
+HISTORY = CONFIG.with_name("history.json")
+DEFAULT_FOLDER = Path.home() / "Downloads" / "YouTube"
+SITE = "https://wbmaker2.github.io"  # 다른 사이트 중 이곳의 화면만 앱에 연결할 수 있다.
+API_VERSION = 2  # 화면과 앱이 주고받는 내용이 바뀌면 static/app.js의 VERSION과 함께 올린다.
+FILES = {"/manifest.webmanifest": "manifest.webmanifest", "/icon.svg": "icon.svg", "/": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/SUIT-Variable.woff2": "SUIT-Variable.woff2"}
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; "
+       "img-src 'self' https://i.ytimg.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def load_folder() -> Path:
+    try:
+        return Path(json.loads(CONFIG.read_text("utf-8"))["folder"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return DEFAULT_FOLDER
+
+
+def save_folder(folder: Path) -> None:
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps({"folder": str(folder)}, ensure_ascii=False), "utf-8")
+
+
+def choose_folder() -> Path | None:
+    """macOS의 폴더 선택 창을 띄운다. 취소하면 None."""
+    script = ('tell application "System Events"\nactivate\n'
+              'POSIX path of (choose folder with prompt "영상을 저장할 폴더를 선택하세요")\nend tell')
+    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    if result.returncode:
+        if "-128" in result.stderr:
+            return None
+        raise UserError("폴더 선택 창을 열지 못했습니다. 시스템 설정의 자동화 권한을 확인해 주세요.")
+    return Path(result.stdout.strip())
+
+
+def open_path(path: Path, select: bool = False) -> None:
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", str(path)] if select else ["open", str(path)])
+    elif os.name == "nt":
+        os.startfile(path.parent if select else path)
+    else:
+        subprocess.Popen(["xdg-open", str(path.parent if select else path)])
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "YoutubeDownloader"
+
+    @property
+    def dl(self) -> Downloader:
+        return self.server.downloader
+
+    def log_message(self, *args): pass
+
+    def reply(self, status: int, body: bytes, kind: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.allow_site()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allow_site(self) -> None:
+        self.send_header("Vary", "Origin")
+        if self.headers.get("Origin") == SITE:
+            self.send_header("Access-Control-Allow-Origin", SITE)
+
+    def json(self, data, status: int = 200) -> None:
+        self.reply(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def allowed(self) -> bool:
+        """다른 웹사이트가 이 앱에 몰래 명령을 보내지 못하게 막는다."""
+        port = self.server.server_port
+        ok = self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+        ok = ok and self.headers.get("Origin") in (None, SITE, f"http://127.0.0.1:{port}", f"http://localhost:{port}")
+        if ok and self.command == "POST":
+            ok = self.headers.get("X-App") == "youtube-downloader"
+        if not ok:
+            self.json({"error": "허용되지 않은 요청입니다."}, 403)
+        return ok
+
+    def state(self) -> dict:
+        return {"app": "youtube-downloader", "version": API_VERSION, "folder": str(self.dl.folder),
+                "canChoose": sys.platform == "darwin", "jobs": self.dl.list()}
+
+    def do_OPTIONS(self) -> None:
+        """웹 화면이 요청을 보내기 전에 브라우저가 허용 여부를 묻는 단계."""
+        if not self.allowed():
+            return
+        self.send_response(204)
+        self.allow_site()
+        self.send_header("Access-Control-Allow-Methods", "GET, POST")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-App")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        if not self.allowed():
+            return
+        path = self.path.split("?")[0]
+        if path == "/api/state":
+            self.json(self.state())
+        elif path in FILES:
+            file = STATIC / FILES[path]
+            kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+            self.reply(200, file.read_bytes(), kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
+        else:
+            self.json({"error": "없는 주소입니다."}, 404)
+
+    def do_POST(self) -> None:
+        if not self.allowed():
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= length <= 10_000:
+                raise UserError("요청이 너무 깁니다.")
+            data = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(data, dict):
+                raise ValueError
+            self.json(self.action(self.path.strip("/").split("/"), data))
+        except (UnicodeDecodeError, ValueError):
+            self.json({"error": "요청을 읽을 수 없습니다."}, 400)
+        except BrokenPipeError:
+            pass
+        except Exception as error:
+            if not isinstance(error, UserError):
+                print(f"[오류] {error}", flush=True)
+            self.json({"error": friendly_error(error)}, 400)
+
+    def action(self, parts: list[str], data: dict) -> dict:
+        match parts:
+            case ["api", "info"]:
+                return self.dl.lookup(str(data.get("url", "")))
+            case ["api", "jobs"]:
+                return self.dl.start(str(data.get("id", "")), str(data.get("key", "")),
+                                     data.get("subtitle") is True)
+            case ["api", "jobs", "clear"]:
+                self.dl.clear()
+            case ["api", "jobs", job_id, "remove"]:
+                self.dl.remove(job_id)
+            case ["api", "jobs", job_id, "cancel"]:
+                self.dl.cancel(job_id)
+            case ["api", "jobs", job_id, "reveal"]:
+                open_path(self.dl.path_of(job_id), select=True)
+            case ["api", "folder", "open"]:
+                self.dl.folder.mkdir(parents=True, exist_ok=True)
+                open_path(self.dl.folder)
+            case ["api", "folder", "choose"] if sys.platform == "darwin":
+                if folder := choose_folder():
+                    save_folder(folder)
+                    self.dl.folder = folder
+            case _:
+                raise UserError("없는 기능입니다.")
+        return self.state()
+
+
+def make_server(downloader: Downloader, port: int) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    server.downloader = downloader
+    return server
+
+
+def find_ffmpeg() -> str | None:
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (ImportError, RuntimeError):
+        return None  # yt-dlp가 컴퓨터에 설치된 ffmpeg를 찾는다.
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="유튜브 다운로드 웹 앱")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--folder", type=Path, help="이번 실행에만 쓸 저장 폴더")
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    url = f"http://127.0.0.1:{args.port}"
+    downloader = Downloader((args.folder or load_folder()).expanduser().resolve(), find_ffmpeg(),
+                            history=None if args.folder else HISTORY)
+    try:
+        server = make_server(downloader, args.port)
+    except OSError:
+        print(f"{args.port}번 포트를 이미 쓰고 있습니다. 앱이 켜져 있는지 {url} 에서 확인해 주세요.")
+        if not args.no_browser:
+            webbrowser.open(url)
+        sys.exit(1)
+    downloader.clean_leftovers()
+    print(f"유튜브 다운로드 앱이 켜졌습니다: {url}\n저장 폴더: {downloader.folder}\n끄려면 이 창에서 Control+C를 누르세요.", flush=True)
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n앱을 끄는 중입니다.")
+    finally:
+        server.server_close()
+        downloader.stop()
+
+
+if __name__ == "__main__":
+    main()

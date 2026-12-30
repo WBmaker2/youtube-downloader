@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>유튜브 영상 받기</title>
+<meta name="description" content="주소를 붙여넣고 화질을 고르면 유튜브 영상을 내 컴퓨터에 저장합니다.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self' http://127.0.0.1:8765; img-src 'self' https://i.ytimg.com; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <form id="find">
+    <h1><label for="url">유튜브 영상 받기</label></h1>
+    <div class="address" id="address">
+      <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="영상 주소를 붙여넣으세요. 여러 개도 됩니다" aria-describedby="find-error" autofocus>
+      <button type="submit">불러오기</button>
+    </div>
+    <p id="find-error" class="error" role="alert"></p>
+  </form>
+
+  <section id="setup" aria-labelledby="setup-title" hidden>
+    <p class="lead">영상은 내 컴퓨터에서 켠 앱이 받고, 이 화면은 그 앱을 조작합니다.</p>
+    <h2 id="setup-title">앱을 켜고 연결하세요</h2>
+    <button type="button" id="connect">앱에 연결</button>
+    <p id="connect-error" class="error" role="alert"></p>
+    <p class="note">브라우저가 이 기기의 앱이나 로컬 네트워크에 접근해도 되는지 물으면 허용해 주세요. Safari처럼 연결되지 않는 브라우저에서는 앱을 켠 뒤 <a href="http://127.0.0.1:8765">127.0.0.1:8765</a>를 직접 여세요.</p>
+    <h3>Mac에 처음 설치하기</h3>
+    <p>터미널에 이 명령을 붙여넣으면 설치한 뒤 바로 켜집니다. Python 3.10 이상이 필요합니다. 다음부터는 바탕화면의 <strong>유튜브 영상 받기.command</strong>를 더블클릭하세요.</p>
+    <div class="command"><code id="install">curl -fsSL https://wbmaker2.github.io/youtube-downloader/install.sh | bash</code>
+      <button type="button" class="quiet" id="copy">복사</button></div>
+    <h3>Windows에 처음 설치하기</h3>
+    <p><a href="youtube-downloader.zip" download>앱 ZIP 받기</a>를 눌러 압축을 푼 뒤 <strong>start.bat</strong>을 더블클릭하세요. Windows에서는 아직 시험하지 못했습니다.</p>
+  </section>
+
+  <section id="video" aria-labelledby="video-title" hidden>
+    <img id="video-thumb" class="thumb" alt="">
+    <div class="about">
+      <h2 id="video-title" tabindex="-1"></h2>
+      <p id="video-meta"></p>
+    </div>
+    <form id="save">
+      <fieldset>
+        <legend>화질</legend>
+        <div id="options"></div>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="subtitle"> <span id="subtitle-label"></span></label>
+      <p id="format-note" class="note"></p>
+      <button type="submit">내려받기</button>
+      <p id="save-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="jobs" aria-labelledby="jobs-title">
+    <div class="jobs-head">
+      <h2 id="jobs-title">받은 영상</h2>
+      <p class="folder"><span id="folder"></span>
+        <button type="button" class="quiet" id="folder-open">폴더 열기</button>
+        <button type="button" class="quiet" id="folder-choose" hidden>저장 위치 바꾸기</button>
+        <button type="button" class="quiet" id="clear" hidden>목록 비우기</button></p>
+    </div>
+    <p id="jobs-error" class="error" role="alert"></p>
+    <ul id="job-list"></ul>
+    <p id="empty" class="note">아직 받은 영상이 없습니다. 위에 주소를 붙여넣어 시작하세요.</p>
+  </section>
+</main>
+<footer>직접 올린 영상이나 저작권자가 허락한 영상만 받아 주세요.</footer>
+<p id="live" class="sr" role="status"></p>
+<script src="app.js"></script>
+</body>
+</html>

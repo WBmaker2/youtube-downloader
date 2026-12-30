@@ -1,0 +1,10 @@
+{
+  "name": "유튜브 영상 받기",
+  "short_name": "영상 받기",
+  "lang": "ko",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#e6ecf5",
+  "theme_color": "#2346c7",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
